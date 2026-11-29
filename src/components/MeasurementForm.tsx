@@ -1,20 +1,15 @@
 // ============================================================================
-// ATELIER 3D — STAGE 1: 21-POINT TAILOR-GRADE BIOMETRICS & WEARING EASE (V4)
+// ATELIER 3D — STAGE 1: ZERO-CLUTTER 21-POINT BIOMETRIC DRAWER (V6 UX OVERHAUL)
 // File: src/components/MeasurementForm.tsx
-// Features:
-//   - All 21 anatomical body measurements segmented into:
-//       1. Core Upper Body (8): neck, shoulderWidth, chestOrBust,
-//          upperBustOrHighChest, naturalWaist, sleeveLength, bicep, wrist
-//       2. Core Lower Body (8): highHip, fullHip, outseam, inseam, thigh,
-//          knee, calf, ankle
-//       3. Vertical & Torso Balance (5): totalHeight, frontWaistLength,
-//          backWaistLength, crotchDepth, bustApexSpan
-//   - Separate Wearing Ease Selector (`Slim`, `Tailored`, `Relaxed`) so raw
-//     skin-tight biometrics remain pure and reusable across outfits
-//   - Inline Self-Measurement Tape Guides for every anatomical landmark
-//   - Focused Live 3D Slider Bar right under the 3D mannequin + full table view
-//   - Persists all 21 snake_case columns + JSONB snapshot to Supabase
-//     `public.client_measurements` via `measurementsToSupabaseRow`.
+// Mobile & Desktop UX Redesign:
+//   - Collapses the 21-field wall of inputs into an ultra-clean, single-thumb
+//     focused experience so the 3D Mannequin above and the active slider stay
+//     in view together on any mobile screen without scrolling!
+//   - Compact Top Bar: Segmented Category Switcher (`Upper (8)` | `Lower (8)` |
+//     `Vertical (5)`) + `CM/IN` toggle + `AI Scan` pill.
+//   - Horizontal Body-Part Pills + Single Active Drag-to-Scrub Slider Card.
+//   - Compact Wearing Ease Segmented Pill Bar (`Slim`, `Tailored`, `Relaxed`)
+//     and 1-Tap Size Presets (`EU 46` to `EU 54`).
 // ============================================================================
 
 import React, { useState } from 'react';
@@ -39,7 +34,6 @@ import {
 import {
   MeasurementFieldDefinition,
   TWENTY_ONE_MEASUREMENT_FIELDS,
-  WEARING_EASE_PRESETS,
 } from '@/types/measurements';
 import { measurementsToSupabaseRow } from '@/utils/biometricTo3D';
 import {
@@ -51,50 +45,21 @@ import { BodyScannerModal } from '@/components/BodyScannerModal';
 
 const CATEGORY_TABS: {
   key: MeasurementCategory;
-  title: string;
+  shortTitle: string;
   count: number;
-  subtitle: string;
 }[] = [
-  {
-    key: 'upper',
-    title: '1. Core Upper Body',
-    count: 8,
-    subtitle: 'Neck, Shoulder, Chest, Waist, Bicep, Wrist',
-  },
-  {
-    key: 'lower',
-    title: '2. Core Lower Body',
-    count: 8,
-    subtitle: 'High/Full Hip, Outseam, Inseam, Thigh, Calf',
-  },
-  {
-    key: 'vertical',
-    title: '3. Vertical & Balance',
-    count: 5,
-    subtitle: 'Stature, Front/Back Waist Length, Rise, Apex',
-  },
+  { key: 'upper', shortTitle: 'Upper Body', count: 8 },
+  { key: 'lower', shortTitle: 'Lower Body', count: 8 },
+  { key: 'vertical', shortTitle: 'Vertical & Torso', count: 5 },
 ];
 
 const WEARING_EASE_PROFILES: {
   key: FitProfile;
-  title: string;
-  desc: string;
+  label: string;
 }[] = [
-  {
-    key: 'slim',
-    title: 'Slim Fit (+2.0cm)',
-    desc: 'Close anatomical contour with minimal air gap',
-  },
-  {
-    key: 'tailored',
-    title: 'Savile Tailored (+4.5cm)',
-    desc: 'Classic structured drape & effortless movement',
-  },
-  {
-    key: 'relaxed',
-    title: 'Relaxed Sovereign (+7.5cm)',
-    desc: 'Generous lounge & overcoat layering allowance',
-  },
+  { key: 'slim', label: 'Slim (+2cm)' },
+  { key: 'tailored', label: 'Tailored (+4.5cm)' },
+  { key: 'relaxed', label: 'Relaxed (+7.5cm)' },
 ];
 
 interface InteractiveScrubBarProps {
@@ -160,10 +125,8 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
   const unit = useAtelierStore((s) => s.unit);
   const measurements = useAtelierStore((s) => s.measurements);
   const wearingEase = useAtelierStore((s) => s.wearingEase);
-  const postureMetrics = useAtelierStore((s) => s.postureMetrics);
   const activeMeasurementField = useAtelierStore((s) => s.activeMeasurementField);
   const selectedPresetName = useAtelierStore((s) => s.selectedPresetName);
-  const lastSavedAt = useAtelierStore((s) => s.lastSavedAt);
 
   const setUnit = useAtelierStore((s) => s.setUnit);
   const setActiveMeasurementField = useAtelierStore(
@@ -177,8 +140,8 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
   const [selectedCategory, setSelectedCategory] =
     useState<MeasurementCategory>('upper');
   const [isSaving, setIsSaving] = useState(false);
-  const [showAllCategoryFields, setShowAllCategoryFields] = useState(true);
-  const [showInlineTapeGuide, setShowInlineTapeGuide] = useState(true);
+  const [showAllCategoryFields, setShowAllCategoryFields] = useState(false);
+  const [showInlineTapeGuide, setShowInlineTapeGuide] = useState(false);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
 
   const categoryFields = TWENTY_ONE_MEASUREMENT_FIELDS.filter(
@@ -259,7 +222,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
       } else {
         Alert.alert(
           '21-Point Biometric Profile Locked',
-          'All 21 anatomical dimensions and your Wearing Ease profile have been synced to the 3D Avatar rig.'
+          'All 21 anatomical dimensions have been synced to your 3D Avatar.'
         );
       }
     } catch (_err) {
@@ -272,31 +235,23 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
     }
   };
 
-  const chestWaistDropCm = Number(
-    (measurements.chestOrBust - measurements.naturalWaist).toFixed(1)
-  );
-  const postureClassification =
-    chestWaistDropCm >= 18
-      ? 'Athletic V-Taper Block (Drop 7+)'
-      : chestWaistDropCm >= 12
-      ? 'Savile Row Classic Block (Drop 6)'
-      : 'Executive Sovereign Block (Drop 4)';
-
   const activeRawCm = Number(measurements[activeSpec.key] ?? activeSpec.minCm);
   const activeDisplayVal = convertFromCm(activeRawCm, unit);
 
   return (
     <View style={styles.cardContainer}>
-      {/* Top Header & Live CM/IN Unit Toggle */}
-      <View style={styles.headerRow}>
+      {/* Row 1: Compact Header + AI Photo Scan Pill + CM/IN Toggle */}
+      <View style={styles.topUtilityRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.stageOverline}>
-            STAGE 01 • 21-POINT TAILOR-GRADE BIOMETRICS & WEARING EASE
-          </Text>
-          <Text style={styles.sectionTitle}>
-            Anatomical Body Profile (21 Dimensions)
-          </Text>
+          <Text style={styles.sectionTitle}>21-Point Body Sizing</Text>
         </View>
+
+        <Pressable
+          onPress={() => setIsScannerVisible(true)}
+          style={styles.aiScanCompactPill}
+        >
+          <Text style={styles.aiScanCompactText}>⚡ AI Photo Scan</Text>
+        </Pressable>
 
         <View style={styles.unitToggleGroup}>
           <Pressable
@@ -328,171 +283,88 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
         </View>
       </View>
 
-      {/* Stage I: 2-Photo AI Computer Vision Body Scanner Trigger */}
-      <Pressable
-        onPress={() => setIsScannerVisible(true)}
-        style={styles.aiScanBanner}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={styles.aiScanOverline}>
-            ⚡ STAGE I • NO MEASURING TAPE? USE AI PHOTOGRAMMETRY
-          </Text>
-          <Text style={styles.aiScanTitle}>
-            Launch 2-Photo AI Body & Posture Scanner (±0.6 cm)
-          </Text>
-          <Text style={styles.aiScanSub}>
-            Right Shoulder Tilt: {postureMetrics.rightShoulderDropCm}cm • Neck
-            Pitch: +{postureMetrics.forwardNeckPitchDeg}°
-          </Text>
-        </View>
-        <View style={styles.aiScanCtaPill}>
-          <Text style={styles.aiScanCtaText}>AI SCAN →</Text>
-        </View>
-      </Pressable>
-
       <BodyScannerModal
         visible={isScannerVisible}
         onClose={() => setIsScannerVisible(false)}
       />
 
-      {/* Separate Wearing Ease Profile Selector (`Slim`, `Tailored`, `Relaxed`) */}
-      <View style={styles.wearingEaseSection}>
-        <View style={styles.easeHeaderRow}>
-          <Text style={styles.subLabel}>
-            GARMENT WEARING EASE (KEEPS RAW SKIN-TIGHT BIOMETRICS PURE)
-          </Text>
-          <Text style={styles.easeSummaryTag}>
-            Chest +{convertFromCm(wearingEase.chestEase, unit)}
-            {unit} • Waist +{convertFromCm(wearingEase.waistEase, unit)}
-            {unit} • Hip +{convertFromCm(wearingEase.hipEase, unit)}
-            {unit}
-          </Text>
-        </View>
-        <View style={styles.easeCardsRow}>
-          {WEARING_EASE_PROFILES.map((prof) => {
-            const active = wearingEase.fitProfile === prof.key;
-            return (
-              <Pressable
-                key={prof.key}
-                onPress={() => setWearingEaseProfile(prof.key)}
-                style={[styles.easeCard, active && styles.easeCardActive]}
-              >
-                <Text
-                  style={[
-                    styles.easeCardTitle,
-                    active && styles.easeCardTitleActive,
-                  ]}
-                >
-                  {prof.title}
-                </Text>
-                <Text style={styles.easeCardDesc}>{prof.desc}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* 3-Category Segmented Tabs: Upper Body (8) | Lower Body (8) | Vertical & Balance (5) */}
-      <View style={styles.categoryTabsBlock}>
-        <Text style={styles.subLabel}>
-          SELECT ANATOMICAL REGION (21 TOTAL DIMENSIONS):
-        </Text>
-        <View style={styles.categoryTabsRow}>
-          {CATEGORY_TABS.map((cat) => {
-            const active = selectedCategory === cat.key;
-            return (
-              <Pressable
-                key={cat.key}
-                onPress={() => handleCategoryChange(cat.key)}
+      {/* Row 2: 3-Category Segmented Strip (Upper 8 | Lower 8 | Vertical 5) */}
+      <View style={styles.categorySegmentedBar}>
+        {CATEGORY_TABS.map((cat) => {
+          const active = selectedCategory === cat.key;
+          return (
+            <Pressable
+              key={cat.key}
+              onPress={() => handleCategoryChange(cat.key)}
+              style={[
+                styles.categorySegment,
+                active && styles.categorySegmentActive,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.categoryTabBtn,
-                  active && styles.categoryTabBtnActive,
+                  styles.categorySegmentText,
+                  active && styles.categorySegmentTextActive,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.categoryTabTitle,
-                    active && styles.categoryTabTitleActive,
-                  ]}
-                >
-                  {cat.title} ({cat.count})
-                </Text>
-                <Text numberOfLines={1} style={styles.categoryTabSub}>
-                  {cat.subtitle}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                {cat.shortTitle} ({cat.count})
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {/* Focused Live 3D Dimension Selector Pills for Active Category */}
-      <View style={styles.focusSelectorBlock}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dimensionPillsRow}
-        >
-          {categoryFields.map((field) => {
-            const isSelected = activeSpec.key === field.key;
-            const rawCm = Number(measurements[field.key] ?? field.minCm);
-            const val = convertFromCm(rawCm, unit);
-            return (
-              <Pressable
-                key={field.key}
-                onPress={() => setActiveMeasurementField(field.key)}
+      {/* Row 3: Horizontal Body-Zone Pills for the Selected Category */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.dimensionPillsRow}
+      >
+        {categoryFields.map((field) => {
+          const isSelected = activeSpec.key === field.key;
+          const rawCm = Number(measurements[field.key] ?? field.minCm);
+          const val = convertFromCm(rawCm, unit);
+          return (
+            <Pressable
+              key={field.key}
+              onPress={() => setActiveMeasurementField(field.key)}
+              style={[
+                styles.dimensionPill,
+                isSelected && styles.dimensionPillActive,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.dimensionPill,
-                  isSelected && styles.dimensionPillActive,
+                  styles.dimensionPillTitle,
+                  isSelected && styles.dimensionPillTitleActive,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.dimensionPillTitle,
-                    isSelected && styles.dimensionPillTitleActive,
-                  ]}
-                >
-                  {field.shortLabel}
-                </Text>
-                <Text
-                  style={[
-                    styles.dimensionPillVal,
-                    isSelected && styles.dimensionPillValActive,
-                  ]}
-                >
-                  {val} {unit}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+                {field.shortLabel}
+              </Text>
+              <Text
+                style={[
+                  styles.dimensionPillVal,
+                  isSelected && styles.dimensionPillValActive,
+                ]}
+              >
+                {val} {unit}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
-      {/* Primary Interactive Live-Morph Control Card + Inline Self-Measurement Tape Guide */}
+      {/* Row 4: Single Focused Live-Morph Control Card (No Clutter!) */}
       <View style={styles.focusedControlCard}>
         <View style={styles.fieldTopRow}>
           <View style={{ flex: 1, paddingRight: 8 }}>
-            <View style={styles.activeTagRow}>
-              <View style={styles.greenRingIndicator} />
-              <Text style={styles.activeRingHint}>
-                3D GREEN RING HIGHLIGHTED ON AVATAR •{' '}
-                {activeSpec.category.toUpperCase()}
-              </Text>
-            </View>
-            <Text style={styles.focusedFieldLabel}>
-              {activeSpec.label}
-              {activeSpec.optional ? ' (Optional)' : ''}
+            <Text style={styles.focusedFieldLabel}>{activeSpec.label}</Text>
+            <Text numberOfLines={1} style={styles.fieldNote}>
+              {activeSpec.anatomicalLandmark}
             </Text>
-            <Text style={styles.fieldNote}>{activeSpec.anatomicalLandmark}</Text>
           </View>
 
           <View style={styles.stepperControl}>
-            <Pressable
-              onPress={() => handleAdjustValue(activeSpec, 'decrement', 2)}
-              style={styles.fastStepBtn}
-            >
-              <Text style={styles.fastStepBtnText}>−2</Text>
-            </Pressable>
             <Pressable
               onPress={() => handleAdjustValue(activeSpec, 'decrement', 1)}
               style={styles.stepBtn}
@@ -516,16 +388,10 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
             >
               <Text style={styles.stepBtnText}>+</Text>
             </Pressable>
-            <Pressable
-              onPress={() => handleAdjustValue(activeSpec, 'increment', 2)}
-              style={styles.fastStepBtn}
-            >
-              <Text style={styles.fastStepBtnText}>+2</Text>
-            </Pressable>
           </View>
         </View>
 
-        {/* Interactive Drag-to-Scrub Slider Track */}
+        {/* Drag-to-Scrub Slider Track */}
         <InteractiveScrubBar
           field={activeSpec}
           valueCm={activeRawCm}
@@ -535,29 +401,23 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
 
         <View style={styles.gaugeBoundsRow}>
           <Text style={styles.gaugeBoundText}>
-            Min {convertFromCm(activeSpec.minCm, unit)} {unit}
+            {convertFromCm(activeSpec.minCm, unit)} {unit}
           </Text>
           <Pressable
             onPress={() => setShowInlineTapeGuide((prev) => !prev)}
             style={styles.tapeGuideTogglePill}
           >
             <Text style={styles.tapeGuideToggleText}>
-              {showInlineTapeGuide
-                ? '📏 Hide Self-Measure Tape Guide'
-                : '📏 Show Self-Measure Tape Guide'}
+              {showInlineTapeGuide ? '▲ Hide Tape Guide' : '📏 How to Measure'}
             </Text>
           </Pressable>
           <Text style={styles.gaugeBoundText}>
-            Max {convertFromCm(activeSpec.maxCm, unit)} {unit}
+            {convertFromCm(activeSpec.maxCm, unit)} {unit}
           </Text>
         </View>
 
-        {/* Inline Self-Measurement Tape Guide Box */}
         {showInlineTapeGuide && (
           <View style={styles.inlineTapeGuideBox}>
-            <Text style={styles.inlineTapeTitle}>
-              📏 SAVILE ROW SELF-MEASUREMENT TAPE GUIDE:
-            </Text>
             <Text style={styles.inlineTapeInstruction}>
               {activeSpec.tapeGuideInstruction}
             </Text>
@@ -565,53 +425,80 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
         )}
       </View>
 
-      {/* Savile Row Quick-Start Size Presets */}
-      <View style={styles.presetBlock}>
-        <View style={styles.presetHeaderRow}>
-          <Text style={styles.subLabel}>
-            SAVILE ROW 21-POINT BASELINE SIZE PRESETS
-          </Text>
-          <Pressable
-            onPress={() => setShowAllCategoryFields((prev) => !prev)}
-            style={styles.expandToggleBtn}
-          >
-            <Text style={styles.expandToggleText}>
-              {showAllCategoryFields
-                ? `▲ HIDE ${selectedCategory.toUpperCase()} LIST`
-                : `▼ EXPAND ALL ${categoryFields.length} ${selectedCategory.toUpperCase()} FIELDS`}
-            </Text>
-          </Pressable>
-        </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.presetsScroll}
-        >
-          {(Object.keys(SIZE_PRESETS) as (keyof typeof SIZE_PRESETS)[]).map(
-            (presetKey) => {
-              const active = selectedPresetName === presetKey;
+      {/* Row 5: Compact Wearing Ease + Quick Size Presets Strip */}
+      <View style={styles.compactEaseAndPresetsBox}>
+        <View style={styles.compactRowBetween}>
+          <Text style={styles.microOverline}>WEARING EASE:</Text>
+          <View style={styles.easePillsInline}>
+            {WEARING_EASE_PROFILES.map((prof) => {
+              const active = wearingEase.fitProfile === prof.key;
               return (
                 <Pressable
-                  key={presetKey}
-                  onPress={() => applySizePreset(presetKey)}
-                  style={[styles.presetChip, active && styles.presetChipActive]}
+                  key={prof.key}
+                  onPress={() => setWearingEaseProfile(prof.key)}
+                  style={[
+                    styles.miniEasePill,
+                    active && styles.miniEasePillActive,
+                  ]}
                 >
                   <Text
                     style={[
-                      styles.presetChipText,
-                      active && styles.presetChipTextActive,
+                      styles.miniEasePillText,
+                      active && styles.miniEasePillTextActive,
                     ]}
                   >
-                    {presetKey}
+                    {prof.label}
                   </Text>
                 </Pressable>
               );
-            }
-          )}
-        </ScrollView>
+            })}
+          </View>
+        </View>
+
+        <View style={styles.compactRowBetween}>
+          <Text style={styles.microOverline}>PRESETS:</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.presetsScroll}
+          >
+            {(Object.keys(SIZE_PRESETS) as (keyof typeof SIZE_PRESETS)[]).map(
+              (presetKey) => {
+                const active = selectedPresetName === presetKey;
+                return (
+                  <Pressable
+                    key={presetKey}
+                    onPress={() => applySizePreset(presetKey)}
+                    style={[
+                      styles.presetChip,
+                      active && styles.presetChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.presetChipText,
+                        active && styles.presetChipTextActive,
+                      ]}
+                    >
+                      {presetKey.split(' / ')[0]}
+                    </Text>
+                  </Pressable>
+                );
+              }
+            )}
+            <Pressable
+              onPress={() => setShowAllCategoryFields((p) => !p)}
+              style={styles.presetChip}
+            >
+              <Text style={[styles.presetChipText, { color: '#E5C98B' }]}>
+                {showAllCategoryFields ? '▲ Collapse List' : '▼ All Fields'}
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </View>
       </View>
 
-      {/* Expandable Full Category Measurements List */}
+      {/* Optional Expandable Full Category List */}
       {showAllCategoryFields && (
         <View style={styles.fieldsGrid}>
           {categoryFields.map((field) => {
@@ -630,13 +517,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
               >
                 <View style={styles.fieldTopRow}>
                   <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.fieldLabel}>
-                      {field.label}
-                      {field.optional ? ' (Optional)' : ''}
-                    </Text>
-                    <Text style={styles.fieldNote}>
-                      {field.tapeGuideInstruction}
-                    </Text>
+                    <Text style={styles.fieldLabel}>{field.label}</Text>
                   </View>
 
                   <View style={styles.stepperControl}>
@@ -666,37 +547,13 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
                     </Pressable>
                   </View>
                 </View>
-
-                <InteractiveScrubBar
-                  field={field}
-                  valueCm={rawCm}
-                  unit={unit}
-                  onSelectValue={(val) => updateMeasurement(field.key, val)}
-                />
               </Pressable>
             );
           })}
         </View>
       )}
 
-      {/* Anatomical Drop Summary Banner */}
-      <View style={styles.blockDiagnosticBanner}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.diagnosticTitle}>{postureClassification}</Text>
-          <Text style={styles.diagnosticSub}>
-            Chest-to-Waist Drop: {convertFromCm(chestWaistDropCm, unit)}{' '}
-            {unit.toUpperCase()} • Wearing Ease:{' '}
-            {wearingEase.fitProfile.toUpperCase()} • {selectedPresetName}
-          </Text>
-        </View>
-        {lastSavedAt && (
-          <View style={styles.syncedPill}>
-            <Text style={styles.syncedPillText}>21-PT RIG SYNCED</Text>
-          </View>
-        )}
-      </View>
-
-      {/* Save & Proceed to Upload Clothing Style */}
+      {/* Save & Next Step CTA */}
       <Pressable
         onPress={handleSaveBiometricProfile}
         disabled={isSaving}
@@ -706,7 +563,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
           <ActivityIndicator color="#121212" />
         ) : (
           <Text style={styles.savePrimaryBtnText}>
-            LOCK 21-POINT BIOMETRICS & UPLOAD CLOTHING STYLE TO MODEL IN 3D →
+            NEXT: UPLOAD OR SELECT CLOTHING STYLE →
           </Text>
         )}
       </Pressable>
@@ -716,206 +573,112 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: '#17171A',
+    backgroundColor: '#16161B',
     borderRadius: 18,
-    padding: 15,
+    padding: 13,
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.28)',
-    gap: 13,
+    gap: 11,
   },
-  headerRow: {
+  topUtilityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-  },
-  stageOverline: {
-    color: '#C5A059',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.3,
+    gap: 8,
   },
   sectionTitle: {
     color: '#FAF9F6',
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '800',
-    marginTop: 2,
+  },
+  aiScanCompactPill: {
+    backgroundColor: 'rgba(74, 222, 128, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#4ADE80',
+  },
+  aiScanCompactText: {
+    color: '#4ADE80',
+    fontSize: 10.5,
+    fontWeight: '800',
   },
   unitToggleGroup: {
     flexDirection: 'row',
-    backgroundColor: '#101012',
-    borderRadius: 10,
-    padding: 3,
+    backgroundColor: '#101013',
+    borderRadius: 8,
+    padding: 2,
     borderWidth: 1,
-    borderColor: '#2B2B30',
+    borderColor: '#2B2B32',
   },
   unitButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
   },
   unitButtonActive: {
     backgroundColor: '#C5A059',
   },
   unitButtonText: {
     color: '#8E8A83',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   unitButtonTextActive: {
     color: '#121212',
-  },
-  aiScanBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(74, 222, 128, 0.12)',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(74, 222, 128, 0.45)',
-  },
-  aiScanOverline: {
-    color: '#4ADE80',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1.0,
-  },
-  aiScanTitle: {
-    color: '#FAF9F6',
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  aiScanSub: {
-    color: '#A09C94',
-    fontSize: 10.5,
-    marginTop: 1,
-  },
-  aiScanCtaPill: {
-    backgroundColor: '#4ADE80',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  aiScanCtaText: {
-    color: '#121212',
-    fontSize: 10,
     fontWeight: '900',
   },
-  wearingEaseSection: {
-    backgroundColor: '#121216',
-    borderRadius: 12,
-    padding: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(197, 160, 89, 0.32)',
-    gap: 8,
-  },
-  easeHeaderRow: {
+  categorySegmentedBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+    backgroundColor: '#101014',
+    borderRadius: 10,
+    padding: 3,
     gap: 4,
+    borderWidth: 1,
+    borderColor: '#24242C',
   },
-  easeSummaryTag: {
-    color: '#E5C98B',
-    fontSize: 10,
+  categorySegment: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  categorySegmentActive: {
+    backgroundColor: 'rgba(197, 160, 89, 0.22)',
+    borderWidth: 1,
+    borderColor: '#C5A059',
+  },
+  categorySegmentText: {
+    color: '#9E9A91',
+    fontSize: 10.5,
     fontWeight: '700',
   },
-  easeCardsRow: {
-    flexDirection: 'row',
-    gap: 7,
-  },
-  easeCard: {
-    flex: 1,
-    backgroundColor: '#191920',
-    padding: 9,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#2A2A35',
-    gap: 2,
-  },
-  easeCardActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.2)',
-    borderColor: '#C5A059',
-  },
-  easeCardTitle: {
-    color: '#FAF9F6',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  easeCardTitleActive: {
+  categorySegmentTextActive: {
     color: '#E5C98B',
-  },
-  easeCardDesc: {
-    color: '#8E8A83',
-    fontSize: 9.5,
-    lineHeight: 13,
-  },
-  categoryTabsBlock: {
-    gap: 6,
-  },
-  categoryTabsRow: {
-    flexDirection: 'row',
-    gap: 7,
-  },
-  categoryTabBtn: {
-    flex: 1,
-    backgroundColor: '#121216',
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#282832',
-  },
-  categoryTabBtnActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.2)',
-    borderColor: '#C5A059',
-  },
-  categoryTabTitle: {
-    color: '#C7C3BC',
-    fontSize: 11,
     fontWeight: '800',
-  },
-  categoryTabTitleActive: {
-    color: '#E5C98B',
-  },
-  categoryTabSub: {
-    color: '#7E7A72',
-    fontSize: 9,
-    marginTop: 2,
-  },
-  focusSelectorBlock: {
-    gap: 6,
-  },
-  subLabel: {
-    color: '#A09C94',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1.0,
   },
   dimensionPillsRow: {
-    gap: 7,
-    paddingVertical: 2,
+    gap: 6,
+    paddingVertical: 1,
   },
   dimensionPill: {
-    backgroundColor: '#111114',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: '#101014',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#282830',
+    borderColor: '#26262F',
     alignItems: 'center',
-    minWidth: 74,
+    minWidth: 70,
   },
   dimensionPillActive: {
-    backgroundColor: 'rgba(74, 222, 128, 0.14)',
+    backgroundColor: 'rgba(74, 222, 128, 0.15)',
     borderColor: '#4ADE80',
   },
   dimensionPillTitle: {
     color: '#9E9A91',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
   },
   dimensionPillTitleActive: {
@@ -924,42 +687,24 @@ const styles = StyleSheet.create({
   },
   dimensionPillVal: {
     color: '#FAF9F6',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
-    marginTop: 2,
+    marginTop: 1,
   },
   dimensionPillValActive: {
     color: '#FAF9F6',
   },
   focusedControlCard: {
-    backgroundColor: '#111115',
-    borderRadius: 14,
-    padding: 13,
-    borderWidth: 1.5,
-    borderColor: 'rgba(74, 222, 128, 0.45)',
-    gap: 10,
-  },
-  activeTagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 3,
-  },
-  greenRingIndicator: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#4ADE80',
-  },
-  activeRingHint: {
-    color: '#4ADE80',
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    backgroundColor: '#101014',
+    borderRadius: 13,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(74, 222, 128, 0.4)',
+    gap: 8,
   },
   focusedFieldLabel: {
     color: '#FAF9F6',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
   },
   fieldTopRow: {
@@ -969,100 +714,84 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     color: '#FAF9F6',
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   fieldNote: {
     color: '#8E8A83',
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
+    fontSize: 10.5,
+    marginTop: 1,
   },
   stepperControl: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  fastStepBtn: {
-    height: 32,
-    paddingHorizontal: 7,
-    borderRadius: 7,
-    backgroundColor: '#1B1B21',
-    borderWidth: 1,
-    borderColor: '#2E2E38',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fastStepBtnText: {
-    color: '#A09C94',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   stepBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#222228',
+    width: 30,
+    height: 30,
+    borderRadius: 7,
+    backgroundColor: '#202028',
     borderWidth: 1,
-    borderColor: '#363640',
+    borderColor: '#363642',
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepBtnText: {
     color: '#E5C98B',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 20,
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 19,
   },
   valueInputBox: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    backgroundColor: '#19191E',
+    backgroundColor: '#18181F',
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.45)',
-    minWidth: 74,
+    minWidth: 70,
     justifyContent: 'center',
   },
   valueInputText: {
     color: '#FAF9F6',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     textAlign: 'right',
     padding: 0,
-    minWidth: 42,
+    minWidth: 38,
   },
   valueUnitSuffix: {
     color: '#C5A059',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
     marginLeft: 3,
     textTransform: 'uppercase',
   },
   scrubTouchArea: {
-    paddingVertical: 8,
+    paddingVertical: 6,
     position: 'relative',
     justifyContent: 'center',
   },
   gaugeTrack: {
-    height: 7,
-    backgroundColor: '#232329',
-    borderRadius: 4,
+    height: 6,
+    backgroundColor: '#23232A',
+    borderRadius: 3,
     overflow: 'hidden',
   },
   gaugeFill: {
     height: '100%',
     backgroundColor: '#C5A059',
-    borderRadius: 4,
+    borderRadius: 3,
   },
   scrubThumb: {
     position: 'absolute',
-    width: 18,
-    height: 18,
-    marginLeft: -9,
-    borderRadius: 9,
+    width: 16,
+    height: 16,
+    marginLeft: -8,
+    borderRadius: 8,
     backgroundColor: '#FAF9F6',
     borderWidth: 3,
     borderColor: '#C5A059',
@@ -1074,13 +803,13 @@ const styles = StyleSheet.create({
   },
   gaugeBoundText: {
     color: '#6E6A63',
-    fontSize: 10,
+    fontSize: 9.5,
   },
   tapeGuideTogglePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: 'rgba(197, 160, 89, 0.16)',
+    backgroundColor: 'rgba(197, 160, 89, 0.14)',
   },
   tapeGuideToggleText: {
     color: '#E5C98B',
@@ -1088,54 +817,74 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   inlineTapeGuideBox: {
-    backgroundColor: 'rgba(197, 160, 89, 0.1)',
-    borderRadius: 9,
-    padding: 9,
-    borderLeftWidth: 3,
+    backgroundColor: 'rgba(197, 160, 89, 0.08)',
+    borderRadius: 8,
+    padding: 8,
+    borderLeftWidth: 2.5,
     borderLeftColor: '#C5A059',
-    gap: 2,
-  },
-  inlineTapeTitle: {
-    color: '#E5C98B',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
   },
   inlineTapeInstruction: {
     color: '#D6D3CD',
-    fontSize: 11,
-    lineHeight: 15.5,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
-  presetBlock: {
-    gap: 7,
+  compactEaseAndPresetsBox: {
+    backgroundColor: '#111116',
+    borderRadius: 11,
+    padding: 9,
+    borderWidth: 1,
+    borderColor: '#23232C',
+    gap: 8,
   },
-  presetHeaderRow: {
+  compactRowBetween: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  expandToggleBtn: {
+  microOverline: {
+    color: '#8E8A83',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  easePillsInline: {
+    flexDirection: 'row',
+    gap: 5,
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  miniEasePill: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(197, 160, 89, 0.14)',
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: '#1A1A22',
+    borderWidth: 1,
+    borderColor: '#2B2B36',
   },
-  expandToggleText: {
-    color: '#E5C98B',
+  miniEasePillActive: {
+    backgroundColor: 'rgba(197, 160, 89, 0.22)',
+    borderColor: '#C5A059',
+  },
+  miniEasePillText: {
+    color: '#A09C94',
     fontSize: 9.5,
     fontWeight: '700',
   },
+  miniEasePillTextActive: {
+    color: '#E5C98B',
+    fontWeight: '800',
+  },
   presetsScroll: {
-    gap: 8,
-    paddingVertical: 2,
+    gap: 5,
   },
   presetChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#1E1E24',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: '#1A1A22',
     borderWidth: 1,
-    borderColor: '#2E2E36',
+    borderColor: '#2B2B36',
   },
   presetChipActive: {
     backgroundColor: 'rgba(197, 160, 89, 0.22)',
@@ -1143,65 +892,30 @@ const styles = StyleSheet.create({
   },
   presetChipText: {
     color: '#C7C3BC',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
   },
   presetChipTextActive: {
     color: '#E5C98B',
-    fontWeight: '700',
+    fontWeight: '800',
   },
   fieldsGrid: {
-    gap: 9,
+    gap: 7,
   },
   fieldRowCard: {
-    backgroundColor: '#121215',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: '#111115',
+    borderRadius: 10,
+    padding: 9,
     borderWidth: 1,
-    borderColor: '#25252B',
-    gap: 6,
+    borderColor: '#24242C',
   },
   fieldRowCardActive: {
     borderColor: '#4ADE80',
   },
-  blockDiagnosticBanner: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: 'rgba(197, 160, 89, 0.1)',
-    borderRadius: 12,
-    padding: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(197, 160, 89, 0.3)',
-  },
-  diagnosticTitle: {
-    color: '#E5C98B',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  diagnosticSub: {
-    color: '#B8B3AA',
-    fontSize: 10.5,
-    marginTop: 2,
-  },
-  syncedPill: {
-    backgroundColor: 'rgba(74, 222, 128, 0.16)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(74, 222, 128, 0.45)',
-  },
-  syncedPillText: {
-    color: '#4ADE80',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-  },
   savePrimaryBtn: {
     backgroundColor: '#C5A059',
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 13,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1209,6 +923,6 @@ const styles = StyleSheet.create({
     color: '#121212',
     fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
   },
 });

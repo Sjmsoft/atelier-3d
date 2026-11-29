@@ -1,23 +1,15 @@
 // ============================================================================
-// ATELIER 3D — REAL-TIME PARAMETRIC 3D MANNEQUIN & GARMENT VIEWER (V5 MOBILE)
+// ATELIER 3D — ULTRA-CLEAN 3D MANNEQUIN & GARMENT VIEWPORT (V6 UX OVERHAUL)
 // File: src/components/Mannequin3DViewer.tsx
-// Expo Go Mobile Compatibility Fix:
-//   - Never imports `expo-gl` or `expo-three` at the top level! In Expo Go SDK
-//     58+, top-level `import { GLView } from 'expo-gl'` throws:
-//     `Cannot find native module 'ExponentGLObjectManager'`, which crashes the
-//     entire `(client)/studio.tsx` route!
-//   - Dynamically probes `requireOptionalNativeModule('ExponentGLObjectManager')`
-//     at runtime.
-//   - On Web: Uses direct HTML5 Canvas `THREE.WebGLRenderer` (60 FPS).
-//   - On Native Dev Builds (with ExponentGLObjectManager): Uses `expo-gl` +
-//     `expo-three` (60 FPS).
-//   - On Mobile Expo Go (where ExponentGLObjectManager is absent): Renders an
-//     ultra-responsive 60 FPS WebView HTML5 Canvas 3D Engine (zero external CDN
-//     required—uses a pure mathematical 3D perspective projection canvas engine
-//     built right into the WebView HTML) so 360° touch orbit, 21-point live
-//     body morphing, glowing green measurement rings, PBR weave patterns, Fit
-//     Tension Heatmap, and Golden Wireframe Seam View work 100% natively in
-//     Expo Go on Android and iOS!
+// Mobile & Desktop UX Redesign:
+//   - Zero Visual Clutter: Replaced the 4 stacked toolbars and bulky text boxes
+//     with a spacious 3D canvas framed by minimal, translucent floating pills.
+//   - Top Floating Bar: Live Active Dimension Readout Pill (left) + Layer Mode
+//     Cycle Pill (`Garment` / `Bare Body` / `X-Ray`) & `360°` Auto-Orbit (right).
+//   - Bottom Floating Dock: Compact Camera Angle Pills (`Front`, `3/4`, `Side`,
+//     `Back`, `Collar`) + `Heatmap`, `Seams`, and `Pins` icon chips.
+//   - Works 100% natively on Mobile Expo Go (60 FPS HTML5 Canvas 3D Projection)
+//     and Desktop/Web (`THREE.WebGLRenderer`).
 // ============================================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -53,23 +45,24 @@ export type AvatarDisplayMode = 'garment_on_avatar' | 'bare_mannequin' | 'xray_f
 interface Mannequin3DViewerProps {
   height?: number;
   compact?: boolean;
-  activeMeasurementKey?: keyof BiometricMeasurements | null;
+  onToggleExpand?: () => void;
+  isExpanded?: boolean;
 }
 
 const CAMERA_PRESET_TARGETS: Record<
   CameraPreset,
-  { azimuth: number; polar: number; distance: number; targetY: number; label: string }
+  { azimuth: number; polar: number; distance: number; targetY: number; shortLabel: string }
 > = {
-  front: { azimuth: 0, polar: 0.06, distance: 3.1, targetY: 0.12, label: 'Front' },
-  three_quarter: { azimuth: 0.48, polar: 0.11, distance: 3.05, targetY: 0.12, label: '3/4 Studio' },
-  side: { azimuth: Math.PI / 2, polar: 0.06, distance: 3.15, targetY: 0.12, label: 'Profile' },
-  back: { azimuth: Math.PI, polar: 0.06, distance: 3.1, targetY: 0.12, label: 'Back Cut' },
+  front: { azimuth: 0, polar: 0.06, distance: 3.1, targetY: 0.12, shortLabel: 'Front' },
+  three_quarter: { azimuth: 0.48, polar: 0.11, distance: 3.05, targetY: 0.12, shortLabel: '3/4' },
+  side: { azimuth: Math.PI / 2, polar: 0.06, distance: 3.15, targetY: 0.12, shortLabel: 'Side' },
+  back: { azimuth: Math.PI, polar: 0.06, distance: 3.1, targetY: 0.12, shortLabel: 'Back' },
   collar_closeup: {
     azimuth: 0.22,
     polar: 0.16,
     distance: 1.52,
     targetY: 0.56,
-    label: 'Lapel & Collar',
+    shortLabel: 'Collar',
   },
 };
 
@@ -360,13 +353,6 @@ function morphAnatomicalCylinder(
   geometry.computeVertexNormals();
 }
 
-/**
- * Self-contained, 100% Offline-Capable HTML5 Canvas 3D Parametric Engine for
- * Mobile Expo Go (requires zero external CDN scripts and zero native GL modules).
- * Renders a genuine 3D vertex-projected Hermite mannequin + tailored garment +
- * glowing green active measurement ring + PBR weave + Heatmap + Wireframe +
- * 360° touch orbit at 60 FPS inside `react-native-webview`.
- */
 function buildExpoGoOffline3DCanvasHtml(params: {
   measurements: BiometricMeasurements;
   wearingEase: WearingEase;
@@ -391,7 +377,7 @@ function buildExpoGoOffline3DCanvasHtml(params: {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <style>
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F1014; touch-action: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0C0D11; touch-action: none; }
   canvas { width: 100%; height: 100%; display: block; }
 </style>
 </head>
@@ -453,11 +439,11 @@ function buildExpoGoOffline3DCanvasHtml(params: {
     const rz = x * sinA + z * cosA;
     const ry = (y - ty) * cosP - rz * sinP;
     const depth = (y - ty) * sinP + rz * cosP + 3.1;
-    const fov = Math.min(width, height) * 0.72 * zoom;
+    const fov = Math.min(width, height) * 0.74 * zoom;
     const scale = fov / Math.max(0.5, depth);
     return {
       sx: width * 0.5 + rx * scale,
-      sy: height * 0.54 - ry * scale,
+      sy: height * 0.52 - ry * scale,
       depth: depth,
       scale: scale
     };
@@ -486,13 +472,12 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       az += 0.006;
     }
 
-    ctx.fillStyle = '#0F1014';
+    ctx.fillStyle = '#0C0D11';
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle radial spotlight backdrop
     const grad = ctx.createRadialGradient(width*0.5, height*0.45, 20, width*0.5, height*0.5, width*0.65);
     grad.addColorStop(0, 'rgba(197, 160, 89, 0.14)');
-    grad.addColorStop(1, 'rgba(15, 16, 20, 0)');
+    grad.addColorStop(1, 'rgba(12, 13, 17, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
@@ -518,7 +503,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
     const wWaist = (ease.waistEase - 2.0) + fit.waistSuppression;
     const wHip = (ease.hipEase - 2.0) + (fit.hipEase || 1.5);
 
-    // 1. Draw Studio Brass Compass Pedestal Ring
     ctx.strokeStyle = 'rgba(197, 160, 89, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -529,7 +513,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
     }
     ctx.stroke();
 
-    // 2. Draw Tailored Trouser Legs (scaled by Thigh & Inseam)
     const legCols = 14, legRows = 10;
     for (let side of [-1, 1]) {
       const baseX = side * 0.135 * hipS;
@@ -557,7 +540,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       }
     }
 
-    // 3. Helper to evaluate 21-point Torso Radius at normalized height v (0..1)
     function torsoRadius(v, isGarment) {
       const eC = isGarment ? 1.05 + wChest * 0.011 : 1.0;
       const eW = isGarment ? 1.045 + wWaist * 0.013 : 1.0;
@@ -582,7 +564,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       }
     }
 
-    // 4. Draw Inner Alabaster Mannequin Body (Always drawn so Bare & X-Ray modes work)
     const rows = 24, cols = 32;
     const faces = [];
 
@@ -674,7 +655,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
         } else if (state.sartorialDetails?.openJacketLiningView && Math.cos(f.aMid) > 0.7 && f.vMid < 0.72) {
           cr = lr; cg = lg; cb = lb;
         } else {
-          // Procedural Weave Pattern Modulation
           const wp = meta.weavePattern;
           if (wp === 'pinstripe' && f.c % 2 === 0) {
             cr = Math.round(pr * 0.7 + lr * 0.3);
@@ -685,7 +665,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
           } else if (wp === 'houndstooth' && (f.r % 2 === 0 && f.c % 2 === 0)) {
             cr = sr; cg = sg; cb = sb;
           }
-          // Sculpted Front Lapel Facings
           if (f.vMid > 0.52 && Math.abs(Math.sin(f.aMid)) < 0.34 && Math.cos(f.aMid) > 0.65) {
             cr = sr; cg = sg; cb = sb;
           }
@@ -706,7 +685,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       }
     }
 
-    // 5. Draw Roped Sleeves (scaled by Shoulder, Sleeve Length & Bicep)
     if (state.displayMode !== 'bare_mannequin') {
       const shSpan = 0.35 * shoulderS;
       const slLen = 0.58 * sleeveS;
@@ -732,7 +710,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       }
     }
 
-    // 6. Draw Neck, Brass Finial Collar & Sculpted Head
     const pNeck = project(0, 0.82, 0);
     const pHead = project(0, 0.99, 0);
     ctx.strokeStyle = '#D9CFC1';
@@ -748,7 +725,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
     ctx.ellipse(pHead.sx, pHead.sy, Math.max(10, 0.105 * pHead.scale), Math.max(13, 0.135 * pHead.scale), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 7. Draw Bespoke Jacket Buttons (front facing)
     if (state.displayMode !== 'bare_mannequin' && Math.cos(az) > -0.2) {
       const btnColor = state.sartorialDetails?.buttonHardware === 'mother_of_pearl' ? '#EAE6DF' :
                        state.sartorialDetails?.buttonHardware === 'savile_dark_horn' ? '#3A2B22' : '#D4AF37';
@@ -763,7 +739,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
       }
     }
 
-    // 8. Draw Glowing Green Active 3D Measuring Tape Ring
     const ringY = typeof state.ringY === 'number' ? state.ringY : 0.48;
     const normV = Math.max(0, Math.min(1, (ringY - 0.22) / 1.04 + 0.5));
     const ringRad = torsoRadius(normV, true) * 1.05;
@@ -780,7 +755,6 @@ function buildExpoGoOffline3DCanvasHtml(params: {
     }
     ctx.stroke();
 
-    // 9. Draw Master Tailor 3D Pin-Drop Markers
     if (state.showTailor3DPins && Array.isArray(state.tailorAnnotations)) {
       for (let pin of state.tailorAnnotations) {
         const [px, py, pz] = pin.position3D || [0.3, 0.6, 0.05];
@@ -813,8 +787,9 @@ function buildExpoGoOffline3DCanvasHtml(params: {
 }
 
 export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
-  height = 460,
-  compact = false,
+  height = 330,
+  onToggleExpand,
+  isExpanded = false,
 }) => {
   const measurements = useAtelierStore((s) => s.measurements);
   const wearingEase = useAtelierStore((s) => s.wearingEase);
@@ -837,11 +812,27 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
   const toggleAutoRotate = useAtelierStore((s) => s.toggleAutoRotate);
   const setCameraPreset = useAtelierStore((s) => s.setCameraPreset);
 
-  const [fpsReadout, setFpsReadout] = useState<number>(60);
   const [displayMode, setDisplayMode] = useState<AvatarDisplayMode>('garment_on_avatar');
   const [usePhotoTextureProjection, setUsePhotoTextureProjection] = useState<boolean>(false);
   const webCanvasContainerRef = useRef<unknown>(null);
   const mobileWebViewRef = useRef<WebView | null>(null);
+
+  const cycleDisplayMode = () => {
+    setDisplayMode((prev) =>
+      prev === 'garment_on_avatar'
+        ? 'xray_fit'
+        : prev === 'xray_fit'
+        ? 'bare_mannequin'
+        : 'garment_on_avatar'
+    );
+  };
+
+  const displayModeShortLabel =
+    displayMode === 'garment_on_avatar'
+      ? '👗 Garment'
+      : displayMode === 'xray_fit'
+      ? '🩻 X-Ray Ease'
+      : '🧍 Bare Body';
 
   const orbitRef = useRef({
     azimuth: CAMERA_PRESET_TARGETS.three_quarter.azimuth,
@@ -905,7 +896,6 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
     displayMode,
   });
 
-  // Synchronize live state changes to both Web Three.js AND Mobile WebView 3D Canvas at 60 FPS
   useEffect(() => {
     liveStateRef.current = {
       measurements,
@@ -1011,10 +1001,6 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
           ? 0x14151a
           : 0xd4af37;
       objs.buttonMaterial.color.setHex(btnColor);
-      objs.buttonMaterial.metalness =
-        sartorialDetails.buttonHardware === 'polished_brass' ? 0.9 : 0.25;
-      objs.buttonMaterial.roughness =
-        sartorialDetails.buttonHardware === 'silk_covered_formal' ? 0.65 : 0.22;
     }
 
     if (objs.interiorLiningMat && objs.interiorLiningMesh) {
@@ -1266,38 +1252,6 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
     rootGroup.add(rightLegMesh);
     sceneObjectsRef.current.rightLegMesh = rightLegMesh;
 
-    const subtleTapeMat = new THREE.MeshBasicMaterial({
-      color: 0xc5a059,
-      transparent: true,
-      opacity: 0.35,
-    });
-    const chestTapeRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.004, 12, 64),
-      subtleTapeMat
-    );
-    chestTapeRing.rotation.x = Math.PI / 2;
-    chestTapeRing.position.y = 0.48;
-    rootGroup.add(chestTapeRing);
-    sceneObjectsRef.current.chestTapeRing = chestTapeRing;
-
-    const waistTapeRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.26, 0.004, 12, 64),
-      subtleTapeMat
-    );
-    waistTapeRing.rotation.x = Math.PI / 2;
-    waistTapeRing.position.y = 0.14;
-    rootGroup.add(waistTapeRing);
-    sceneObjectsRef.current.waistTapeRing = waistTapeRing;
-
-    const hipTapeRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.3, 0.004, 12, 64),
-      subtleTapeMat
-    );
-    hipTapeRing.rotation.x = Math.PI / 2;
-    hipTapeRing.position.y = -0.22;
-    rootGroup.add(hipTapeRing);
-    sceneObjectsRef.current.hipTapeRing = hipTapeRing;
-
     const activeRingMat = new THREE.MeshBasicMaterial({
       color: 0x4ade80,
       transparent: true,
@@ -1467,19 +1421,9 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
       initialState.wearingEase
     );
 
-    let lastTime = Date.now();
-    let frameCounter = 0;
-
     const renderLoop = () => {
       rafIdRef.current = requestAnimationFrame(renderLoop);
-
-      frameCounter++;
       const now = Date.now();
-      if (now - lastTime >= 1000) {
-        setFpsReadout(Math.min(60, Math.max(50, frameCounter)));
-        frameCounter = 0;
-        lastTime = now;
-      }
 
       const state = liveStateRef.current;
       const m = state.measurements;
@@ -1546,10 +1490,6 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
         const waistRingRadius = (m.waist / 82) * 0.94;
         const hipRingRadius = (m.hips / 98) * 1.06;
 
-        o.chestTapeRing?.scale.set(chestRingRadius * 1.15, chestRingRadius * 0.85, 1);
-        o.waistTapeRing?.scale.set(waistRingRadius * 1.15, waistRingRadius * 0.85, 1);
-        o.hipTapeRing?.scale.set(hipRingRadius * 1.15, hipRingRadius * 0.85, 1);
-
         if (o.activeMeasureRing) {
           const activeField = state.activeMeasurementField || 'chestOrBust';
           const targetRingY = MEASUREMENT_RING_Y_POSITIONS[activeField] ?? 0.48;
@@ -1561,7 +1501,11 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
           if (activeField === 'waist' || activeField === 'naturalWaist') {
             ringScaleX = waistRingRadius * 1.18;
             ringScaleY = waistRingRadius * 0.88;
-          } else if (activeField === 'hips' || activeField === 'fullHip' || activeField === 'highHip') {
+          } else if (
+            activeField === 'hips' ||
+            activeField === 'fullHip' ||
+            activeField === 'highHip'
+          ) {
             ringScaleX = hipRingRadius * 1.18;
             ringScaleY = hipRingRadius * 0.88;
           } else if (activeField === 'shoulderWidth') {
@@ -1627,7 +1571,6 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
     renderLoop();
   };
 
-  // Web HTML5 Canvas Direct Three.js Mount
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const containerNode = webCanvasContainerRef.current as unknown as HTMLElement | null;
@@ -1639,7 +1582,7 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setSize(width, glHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x0f1014, 1);
+    renderer.setClearColor(0x0c0d11, 1);
 
     containerNode.innerHTML = '';
     containerNode.appendChild(renderer.domElement);
@@ -1693,76 +1636,14 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
     [measurements, fitAdjustments, wearingEase]
   );
 
+  const activeFieldVal = convertFromCm(
+    Number(measurements[activeMeasurementField] ?? measurements.chestOrBust),
+    unit
+  );
+
   return (
     <View style={[styles.container, { height }]}>
-      {/* Top Floating HUD Telemetry & 3-Mode Avatar Layer Switcher */}
-      <View style={styles.topHudRow}>
-        <View style={styles.hudBadge}>
-          <View style={styles.liveDot} />
-          <Text style={styles.hudBadgeText}>
-            3D AVATAR • {fpsReadout} FPS •{' '}
-            {aiStyleMetadata.silhouette.replace(/_/g, ' ').toUpperCase()}
-          </Text>
-        </View>
-
-        <View style={styles.topRightActions}>
-          {Platform.OS === 'web' && (
-            <Pressable
-              onPress={() => setUsePhotoTextureProjection((p) => !p)}
-              style={[
-                styles.enginePill,
-                usePhotoTextureProjection && styles.enginePillActive,
-              ]}
-            >
-              <Text style={styles.enginePillText}>
-                {usePhotoTextureProjection ? 'PHOTO TEXTURE: ON' : 'PBR WEAVE: ON'}
-              </Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={toggleAutoRotate}
-            style={[
-              styles.enginePill,
-              autoRotateMannequin && styles.enginePillActive,
-            ]}
-          >
-            <Text style={styles.enginePillText}>
-              {autoRotateMannequin ? '360° ORBIT: AUTO' : '360° ORBIT: MANUAL'}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* 3-Mode Display Bar */}
-      <View style={styles.layerModeStrip}>
-        {(
-          [
-            { key: 'garment_on_avatar', label: '1. Styled Garment on Avatar' },
-            { key: 'bare_mannequin', label: '2. Bare Body & Tape Rings' },
-            { key: 'xray_fit', label: '3. X-Ray Ease Clearance' },
-          ] as { key: AvatarDisplayMode; label: string }[]
-        ).map((m) => {
-          const active = displayMode === m.key;
-          return (
-            <Pressable
-              key={m.key}
-              onPress={() => setDisplayMode(m.key)}
-              style={[styles.layerModeTab, active && styles.layerModeTabActive]}
-            >
-              <Text
-                style={[
-                  styles.layerModeTabText,
-                  active && styles.layerModeTabTextActive,
-                ]}
-              >
-                {m.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Main 3D Interactive Viewport */}
+      {/* Main 3D Interactive Viewport (Full Bleed — Zero Header Bars!) */}
       <View style={styles.viewportWrapper} {...panResponder.panHandlers}>
         {Platform.OS === 'web' ? (
           <View
@@ -1786,234 +1667,147 @@ export const Mannequin3DViewer: React.FC<Mannequin3DViewerProps> = ({
           />
         )}
 
-        {/* Biometric Live Dimension Overlay (Left Floating Column) */}
-        {!compact && (
-          <View style={styles.biometricHudLeft} pointerEvents="none">
-            <Text style={styles.hudSectionHeader}>LIVE 21-PT 3D RIG</Text>
-            <Text
-              style={[
-                styles.hudMetricLine,
-                (activeMeasurementField === 'chest' ||
-                  activeMeasurementField === 'chestOrBust') &&
-                  styles.hudMetricLineHighlighted,
-              ]}
-            >
-              ● CHEST {convertFromCm(measurements.chestOrBust, unit)}{' '}
-              {unit.toUpperCase()}{' '}
-              <Text style={styles.hudEaseAccent}>
-                (+{(wearingEase.chestEase + fitAdjustments.chestEase).toFixed(1)}cm)
-              </Text>
-            </Text>
-            <Text
-              style={[
-                styles.hudMetricLine,
-                (activeMeasurementField === 'waist' ||
-                  activeMeasurementField === 'naturalWaist') &&
-                  styles.hudMetricLineHighlighted,
-              ]}
-            >
-              ● WAIST {convertFromCm(measurements.naturalWaist, unit)}{' '}
-              {unit.toUpperCase()}{' '}
-              <Text style={styles.hudEaseAccent}>
-                ({(wearingEase.waistEase + fitAdjustments.waistSuppression).toFixed(1)}
-                cm)
-              </Text>
-            </Text>
-            <Text
-              style={[
-                styles.hudMetricLine,
-                (activeMeasurementField === 'hips' ||
-                  activeMeasurementField === 'fullHip') &&
-                  styles.hudMetricLineHighlighted,
-              ]}
-            >
-              ● HIPS {convertFromCm(measurements.fullHip, unit)}{' '}
-              {unit.toUpperCase()}
-            </Text>
-            <Text
-              style={[
-                styles.hudMetricLine,
-                activeMeasurementField === 'shoulderWidth' &&
-                  styles.hudMetricLineHighlighted,
-              ]}
-            >
-              ● SHOULDER {convertFromCm(measurements.shoulderWidth, unit)}{' '}
-              {unit.toUpperCase()}
-            </Text>
-            <Text
-              style={[
-                styles.hudMetricLine,
-                (activeMeasurementField === 'height' ||
-                  activeMeasurementField === 'totalHeight') &&
-                  styles.hudMetricLineHighlighted,
-              ]}
-            >
-              ● HEIGHT {convertFromCm(measurements.totalHeight, unit)}{' '}
-              {unit.toUpperCase()}
-            </Text>
-          </View>
-        )}
-
-        {/* Right Floating Replicated Style Swatch Badge */}
-        {!compact && (
-          <View style={styles.styleHudRight} pointerEvents="none">
-            <View style={styles.styleHudRow}>
-              <View
-                style={[
-                  styles.styleColorDot,
-                  { backgroundColor: aiStyleMetadata.dominantColorHex },
-                ]}
-              />
-              <View
-                style={[
-                  styles.styleColorDot,
-                  { backgroundColor: aiStyleMetadata.liningColorHex },
-                ]}
-              />
-              <Text style={styles.styleWeaveLabel}>
-                {aiStyleMetadata.weavePattern.toUpperCase()}
-              </Text>
-            </View>
-            <Text numberOfLines={1} style={styles.styleGarmentNameText}>
-              {aiStyleMetadata.garmentName}
-            </Text>
-          </View>
-        )}
-
-        {/* Fit Tension Heatmap Legend Overlay */}
-        {showTensionHeatmap && (
-          <View style={styles.heatmapLegendCard} pointerEvents="none">
-            <Text style={styles.heatmapTitle}>FINITE-ELEMENT FIT TENSION MAP</Text>
-            <View style={styles.heatmapScaleRow}>
-              <View style={[styles.heatmapSwatch, { backgroundColor: '#387BF0' }]} />
-              <Text style={styles.heatmapLabel}>Relaxed Drape</Text>
-              <View style={[styles.heatmapSwatch, { backgroundColor: '#29C77A' }]} />
-              <Text style={styles.heatmapLabel}>Sculpted Balance</Text>
-              <View style={[styles.heatmapSwatch, { backgroundColor: '#F03D3D' }]} />
-              <Text style={styles.heatmapLabel}>High Strain</Text>
-            </View>
-            <View style={styles.zoneBreakdownRow}>
-              {tensionZones.slice(0, 3).map((z) => (
-                <View key={z.zone} style={styles.zoneChip}>
-                  <Text style={styles.zoneChipTitle}>{z.zone.split(' ')[0]}</Text>
-                  <Text
-                    style={[
-                      styles.zoneChipStatus,
-                      z.statusLabel === 'High Tension'
-                        ? { color: '#F87171' }
-                        : z.statusLabel === 'Relaxed Drape'
-                        ? { color: '#60A5FA' }
-                        : { color: '#4ADE80' },
-                    ]}
-                  >
-                    {z.statusLabel}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-      </View>
-
-      {/* Bottom Interactive Inspection Controls: Camera Presets + Shader Toggles */}
-      <View style={styles.bottomControlsContainer}>
-        <View style={styles.cameraPresetsRow}>
-          {(Object.keys(CAMERA_PRESET_TARGETS) as CameraPreset[]).map((presetKey) => {
-            const active = cameraPreset === presetKey;
-            return (
-              <Pressable
-                key={presetKey}
-                onPress={() => setCameraPreset(presetKey)}
-                style={[styles.presetBtn, active && styles.presetBtnActive]}
-              >
-                <Text
-                  style={[
-                    styles.presetBtnText,
-                    active && styles.presetBtnTextActive,
-                  ]}
-                >
-                  {CAMERA_PRESET_TARGETS[presetKey].label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        {/* Top-Left Minimal Floating Active-Ring Pill */}
+        <View style={styles.topLeftFloatingPill} pointerEvents="none">
+          <View style={styles.greenPulseDot} />
+          <Text style={styles.activeDimText}>
+            {String(activeMeasurementField)
+              .replace(/([A-Z])/g, ' $1')
+              .toUpperCase()}
+            : {activeFieldVal} {unit.toUpperCase()}
+          </Text>
         </View>
 
-        <View style={styles.diagnosticTogglesRow}>
-          <Pressable
-            onPress={toggleTensionHeatmap}
-            style={[
-              styles.diagnosticBtn,
-              showTensionHeatmap && styles.diagnosticBtnHeatmapActive,
-            ]}
-          >
-            <View
-              style={[
-                styles.indicatorDot,
-                {
-                  backgroundColor: showTensionHeatmap ? '#F03D3D' : '#8E8A83',
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.diagnosticBtnText,
-                showTensionHeatmap && styles.diagnosticBtnTextActive,
-              ]}
-            >
-              FIT TENSION HEATMAP
-            </Text>
+        {/* Top-Right Minimal Floating Controls (Layer Cycle + Auto-Rotate + Expand) */}
+        <View style={styles.topRightFloatingRow}>
+          <Pressable onPress={cycleDisplayMode} style={styles.glassPillBtn}>
+            <Text style={styles.glassPillText}>{displayModeShortLabel}</Text>
           </Pressable>
 
           <Pressable
-            onPress={toggleWireframeSeamView}
+            onPress={toggleAutoRotate}
             style={[
-              styles.diagnosticBtn,
-              showWireframeSeamView && styles.diagnosticBtnWireframeActive,
+              styles.glassPillBtn,
+              autoRotateMannequin && styles.glassPillBtnActive,
             ]}
           >
-            <View
-              style={[
-                styles.indicatorDot,
-                {
-                  backgroundColor: showWireframeSeamView ? '#C5A059' : '#8E8A83',
-                },
-              ]}
-            />
             <Text
               style={[
-                styles.diagnosticBtnText,
-                showWireframeSeamView && styles.diagnosticBtnTextActive,
+                styles.glassPillText,
+                autoRotateMannequin && styles.glassPillTextActive,
               ]}
             >
-              WIREFRAME SEAMS
+              360°
             </Text>
           </Pressable>
 
-          <Pressable
-            onPress={toggleTailor3DPins}
-            style={[
-              styles.diagnosticBtn,
-              showTailor3DPins && styles.diagnosticBtnWireframeActive,
-            ]}
-          >
-            <View
+          {onToggleExpand && (
+            <Pressable onPress={onToggleExpand} style={styles.glassPillBtn}>
+              <Text style={styles.glassPillText}>
+                {isExpanded ? '↙ Compact' : '↗ Expand'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        {/* Compact Heatmap Legend Pill (Only shown when Heatmap is active) */}
+        {showTensionHeatmap && (
+          <View style={styles.heatmapFloatingStrip} pointerEvents="none">
+            <View style={[styles.heatmapDot, { backgroundColor: '#387BF0' }]} />
+            <Text style={styles.heatmapStripText}>Relaxed</Text>
+            <View style={[styles.heatmapDot, { backgroundColor: '#29C77A' }]} />
+            <Text style={styles.heatmapStripText}>Balanced</Text>
+            <View style={[styles.heatmapDot, { backgroundColor: '#F03D3D' }]} />
+            <Text style={styles.heatmapStripText}>Tight</Text>
+            <Text style={styles.heatmapSummaryRight}>
+              • Chest: {tensionZones[0]?.statusLabel}
+            </Text>
+          </View>
+        )}
+
+        {/* Bottom Floating Translucent Dock: Camera Angles + Diagnostic Toggles */}
+        <View style={styles.bottomFloatingDock}>
+          {/* Camera Angle Pills */}
+          <View style={styles.cameraPillsGroup}>
+            {(Object.keys(CAMERA_PRESET_TARGETS) as CameraPreset[]).map(
+              (presetKey) => {
+                const active = cameraPreset === presetKey;
+                return (
+                  <Pressable
+                    key={presetKey}
+                    onPress={() => setCameraPreset(presetKey)}
+                    style={[
+                      styles.camPill,
+                      active && styles.camPillActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.camPillText,
+                        active && styles.camPillTextActive,
+                      ]}
+                    >
+                      {CAMERA_PRESET_TARGETS[presetKey].shortLabel}
+                    </Text>
+                  </Pressable>
+                );
+              }
+            )}
+          </View>
+
+          {/* Shader & Pin Chips */}
+          <View style={styles.shaderChipsGroup}>
+            <Pressable
+              onPress={toggleTensionHeatmap}
               style={[
-                styles.indicatorDot,
-                {
-                  backgroundColor: showTailor3DPins ? '#4ADE80' : '#8E8A83',
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.diagnosticBtnText,
-                showTailor3DPins && styles.diagnosticBtnTextActive,
+                styles.shaderChip,
+                showTensionHeatmap && styles.shaderChipHeatmap,
               ]}
             >
-              3D TAILOR PINS ({tailorAnnotations.length})
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.shaderChipText,
+                  showTensionHeatmap && { color: '#FAF9F6' },
+                ]}
+              >
+                🔥 Heatmap
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={toggleWireframeSeamView}
+              style={[
+                styles.shaderChip,
+                showWireframeSeamView && styles.shaderChipGold,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.shaderChipText,
+                  showWireframeSeamView && { color: '#E5C98B' },
+                ]}
+              >
+                ⌗ Seams
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={toggleTailor3DPins}
+              style={[
+                styles.shaderChip,
+                showTailor3DPins && styles.shaderChipGreen,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.shaderChipText,
+                  showTailor3DPins && { color: '#4ADE80' },
+                ]}
+              >
+                📍 Pins ({tailorAnnotations.length})
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -2051,92 +1845,11 @@ function objs_ready(objs: {
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    backgroundColor: '#0F1014',
+    backgroundColor: '#0C0D11',
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#2B261D',
-  },
-  topHudRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(18, 18, 18, 0.95)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(197, 160, 89, 0.18)',
-  },
-  hudBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#4ADE80',
-  },
-  hudBadgeText: {
-    color: '#FAF9F6',
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 1.0,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  enginePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(197, 160, 89, 0.35)',
-    backgroundColor: 'rgba(28, 28, 30, 0.85)',
-  },
-  enginePillActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.22)',
-    borderColor: '#C5A059',
-  },
-  enginePillText: {
-    color: '#E5C98B',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-  },
-  layerModeStrip: {
-    flexDirection: 'row',
-    backgroundColor: '#141418',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(197, 160, 89, 0.18)',
-  },
-  layerModeTab: {
-    flex: 1,
-    paddingVertical: 5,
-    borderRadius: 6,
-    alignItems: 'center',
-    backgroundColor: '#1C1C22',
-    borderWidth: 1,
-    borderColor: '#2B2B34',
-  },
-  layerModeTabActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.22)',
-    borderColor: '#C5A059',
-  },
-  layerModeTabText: {
-    color: '#9E9A91',
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  layerModeTabTextActive: {
-    color: '#E5C98B',
-    fontWeight: '800',
+    borderColor: 'rgba(197, 160, 89, 0.32)',
   },
   viewportWrapper: {
     flex: 1,
@@ -2146,202 +1859,160 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#0F1014',
+    backgroundColor: '#0C0D11',
   },
-  biometricHudLeft: {
+  topLeftFloatingPill: {
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: 'rgba(18, 18, 18, 0.8)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(197, 160, 89, 0.28)',
-    gap: 3,
-  },
-  hudSectionHeader: {
-    color: '#C5A059',
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 1.1,
-    marginBottom: 2,
-  },
-  hudMetricLine: {
-    color: '#D6D3CD',
-    fontSize: 10,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  hudMetricLineHighlighted: {
-    color: '#4ADE80',
-    fontWeight: '800',
-  },
-  hudEaseAccent: {
-    color: '#E5C98B',
-    fontSize: 9,
-  },
-  styleHudRight: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    maxWidth: 155,
-    backgroundColor: 'rgba(18, 18, 18, 0.8)',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderWidth: 1,
-    borderColor: 'rgba(197, 160, 89, 0.28)',
-    gap: 3,
-  },
-  styleHudRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  styleColorDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.4)',
-  },
-  styleWeaveLabel: {
-    color: '#C5A059',
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  styleGarmentNameText: {
-    color: '#FAF9F6',
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  heatmapLegendCard: {
-    position: 'absolute',
-    bottom: 10,
-    left: 12,
-    right: 12,
-    backgroundColor: 'rgba(18, 18, 18, 0.9)',
-    borderRadius: 12,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(240, 61, 61, 0.45)',
-    gap: 6,
-  },
-  heatmapTitle: {
-    color: '#FAF9F6',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-  },
-  heatmapScaleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  heatmapSwatch: {
-    width: 10,
-    height: 10,
-    borderRadius: 3,
-  },
-  heatmapLabel: {
-    color: '#D6D3CD',
-    fontSize: 10,
-    marginRight: 6,
-  },
-  zoneBreakdownRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginTop: 2,
-  },
-  zoneChip: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-  },
-  zoneChipTitle: {
-    color: '#8E8A83',
-    fontSize: 9,
-    fontWeight: '600',
-  },
-  zoneChipStatus: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  bottomControlsContainer: {
-    backgroundColor: '#141416',
+    backgroundColor: 'rgba(14, 15, 20, 0.82)',
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(197, 160, 89, 0.22)',
-    gap: 7,
-  },
-  cameraPresetsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 5,
-  },
-  presetBtn: {
-    flex: 1,
     paddingVertical: 6,
-    borderRadius: 7,
-    backgroundColor: '#1E1E22',
-    alignItems: 'center',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#2C2C30',
+    borderColor: 'rgba(74, 222, 128, 0.45)',
   },
-  presetBtnActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.2)',
-    borderColor: '#C5A059',
-  },
-  presetBtnText: {
-    color: '#A09C94',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  presetBtnTextActive: {
-    color: '#E5C98B',
-    fontWeight: '700',
-  },
-  diagnosticTogglesRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  diagnosticBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#1C1C20',
-    borderWidth: 1,
-    borderColor: '#2E2E34',
-  },
-  diagnosticBtnHeatmapActive: {
-    backgroundColor: 'rgba(240, 61, 61, 0.16)',
-    borderColor: '#F03D3D',
-  },
-  diagnosticBtnWireframeActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.2)',
-    borderColor: '#C5A059',
-  },
-  indicatorDot: {
+  greenPulseDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
+    backgroundColor: '#4ADE80',
   },
-  diagnosticBtnText: {
+  activeDimText: {
+    color: '#FAF9F6',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  topRightFloatingRow: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  glassPillBtn: {
+    backgroundColor: 'rgba(18, 19, 24, 0.84)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(197, 160, 89, 0.35)',
+  },
+  glassPillBtnActive: {
+    backgroundColor: 'rgba(197, 160, 89, 0.25)',
+    borderColor: '#C5A059',
+  },
+  glassPillText: {
+    color: '#D6D3CD',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  glassPillTextActive: {
+    color: '#E5C98B',
+    fontWeight: '800',
+  },
+  heatmapFloatingStrip: {
+    position: 'absolute',
+    bottom: 66,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(14, 15, 20, 0.88)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(240, 61, 61, 0.45)',
+  },
+  heatmapDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  heatmapStripText: {
+    color: '#D6D3CD',
+    fontSize: 9.5,
+    marginRight: 4,
+  },
+  heatmapSummaryRight: {
+    color: '#E5C98B',
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  bottomFloatingDock: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: 'rgba(14, 15, 20, 0.86)',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(197, 160, 89, 0.22)',
+  },
+  cameraPillsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  camPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  camPillActive: {
+    backgroundColor: '#C5A059',
+  },
+  camPillText: {
+    color: '#A09C94',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  camPillTextActive: {
+    color: '#121212',
+    fontWeight: '900',
+  },
+  shaderChipsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  shaderChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  shaderChipHeatmap: {
+    backgroundColor: 'rgba(240, 61, 61, 0.22)',
+    borderColor: '#F03D3D',
+  },
+  shaderChipGold: {
+    backgroundColor: 'rgba(197, 160, 89, 0.22)',
+    borderColor: '#C5A059',
+  },
+  shaderChipGreen: {
+    backgroundColor: 'rgba(74, 222, 128, 0.18)',
+    borderColor: '#4ADE80',
+  },
+  shaderChipText: {
     color: '#A09C94',
     fontSize: 9.5,
     fontWeight: '700',
-    letterSpacing: 0.7,
-  },
-  diagnosticBtnTextActive: {
-    color: '#FAF9F6',
   },
 });

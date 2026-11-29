@@ -1,13 +1,20 @@
 // ============================================================================
-// ATELIER 3D — CLIENT VIRTUAL FITTING STUDIO (STAGES 1 TO 5)
+// ATELIER 3D — RESPONSIVE MOBILE SPLIT-VIEW & DESKTOP 2-COLUMN 3D STUDIO (V6)
 // File: src/app/(client)/studio.tsx
-// Workflow Covered:
-//   Stage 1: Biometric Measurements Input (CM/IN + Savile Row Presets)
-//   Stage 2: Custom Clothing Style Upload & AI PBR Texture Replication
-//   Stage 3: 3D Avatar Generation & Real-Time Parametric Fitting
-//   Stage 4: Micro-Fit Adjustments (Chest Ease, Waist Suppression, Sleeve Taper,
-//            Lapel/Collar Style) + Fit Tension Heatmap + Wireframe Seam View
-//   Stage 5: Design Sign-Off & Bespoke Order Submission (`pending_allocation`)
+// UX Architecture Overhaul:
+//   1. Responsive Dual-Layout Engine (`useWindowDimensions`):
+//      - MOBILE / PORTRAIT (< 860px): True Split-Screen! The 3D Mannequin
+//        Viewport is pinned at the top (285px compact or 410px expanded) and
+//        the active stage controls scroll smoothly in a dedicated bottom
+//        sheet drawer—so the 3D model NEVER scrolls off screen while you adjust
+//        measurements, upload styles, or tweak ease!
+//      - DESKTOP / TABLET LANDSCAPE (>= 860px): Side-by-Side 2-Column Studio
+//        Workbench! Left column holds the full-height sticky 3D Mannequin
+//        Viewport; right column holds the sleek stage stepper and controls.
+//   2. Streamlined 4-Pill Stage Bar:
+//      `1. Size Body` -> `2. Style & Fabric` -> `3. Fit & Details` -> `4. Sign-Off`
+//      (merges stages 3 & 4 into a single tabbed "Fit & Details" drawer with
+//      sub-tabs for `Ease & Cut`, `Monogram & Lining`, and `Tension & AR`).
 // ============================================================================
 
 import React, { useState } from 'react';
@@ -19,6 +26,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -40,23 +48,32 @@ import {
   useAtelierStore,
 } from '@/store/useAtelierStore';
 
-const STUDIO_STAGES: { stage: StudioStage; title: string; subtitle: string }[] = [
-  { stage: 1, title: '01. Biometrics', subtitle: 'CM / IN Body Calibration' },
-  { stage: 2, title: '02. AI Style', subtitle: 'Upload & PBR Weave Sync' },
-  { stage: 3, title: '03. 3D Avatar', subtitle: 'Parametric Rig Wrapping' },
-  { stage: 4, title: '04. Micro-Fit', subtitle: 'Ease, Heatmap & Wireframe' },
-  { stage: 5, title: '05. Sign-Off', subtitle: 'Lock Spec & Submit Order' },
+const COMPACT_STUDIO_STEPS: {
+  id: 'size' | 'style' | 'fit' | 'signoff';
+  targetStage: StudioStage;
+  num: string;
+  label: string;
+}[] = [
+  { id: 'size', targetStage: 1, num: '1', label: 'Body Size' },
+  { id: 'style', targetStage: 2, num: '2', label: 'Style & AI' },
+  { id: 'fit', targetStage: 4, num: '3', label: 'Fit & Trim' },
+  { id: 'signoff', targetStage: 5, num: '4', label: 'Sign-Off' },
 ];
 
-const LAPEL_STYLES: { key: LapelStyle; label: string; desc: string }[] = [
-  { key: 'peak_lapel', label: 'Savile Peak Lapel', desc: 'Sharp upward peak sweep' },
-  { key: 'notch_lapel', label: 'Neapolitan Notch', desc: 'High-gorge open notch' },
-  { key: 'shawl_collar', label: 'Satin Shawl Collar', desc: 'Continuous evening curve' },
-  { key: 'mandarin_collar', label: 'Imperial Mandarin', desc: '4.2cm standing collar' },
+const LAPEL_STYLES: { key: LapelStyle; label: string }[] = [
+  { key: 'peak_lapel', label: 'Peak Lapel' },
+  { key: 'notch_lapel', label: 'Notch Lapel' },
+  { key: 'shawl_collar', label: 'Satin Shawl' },
+  { key: 'mandarin_collar', label: 'Mandarin / Senator' },
 ];
+
+type FitSubTab = 'ease_cut' | 'sartorial_trim' | 'diagnostics_ar';
 
 export default function ClientStudioScreen() {
   const router = useRouter();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isDesktopWorkbench = windowWidth >= 860;
+
   const activeStage = useAtelierStore((s) => s.activeStage);
   const setActiveStage = useAtelierStore((s) => s.setActiveStage);
 
@@ -68,21 +85,33 @@ export default function ClientStudioScreen() {
   const aiStyleMetadata = useAtelierStore((s) => s.aiStyleMetadata);
   const referenceImageUri = useAtelierStore((s) => s.referenceImageUri);
   const replicatedTextureUri = useAtelierStore((s) => s.replicatedTextureUri);
+  const sartorialDetails = useAtelierStore((s) => s.sartorialDetails);
+  const postureMetrics = useAtelierStore((s) => s.postureMetrics);
 
   const updateFitAdjustment = useAtelierStore((s) => s.updateFitAdjustment);
   const createBespokeOrder = useAtelierStore((s) => s.createBespokeOrder);
 
+  const [is3DExpandedMobile, setIs3DExpandedMobile] = useState(false);
+  const [fitSubTab, setFitSubTab] = useState<FitSubTab>('ease_cut');
   const [hasApprovedSpec, setHasApprovedSpec] = useState(true);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [isArMirrorVisible, setIsArMirrorVisible] = useState(false);
-  const sartorialDetails = useAtelierStore((s) => s.sartorialDetails);
-  const postureMetrics = useAtelierStore((s) => s.postureMetrics);
 
   const tensionZones = computeTensionZones(
     measurements,
     fitAdjustments,
     wearingEase
   );
+
+  // Treat Stage 3 and Stage 4 as the unified "Fit & Trim" step
+  const normalizedStepId =
+    activeStage === 1
+      ? 'size'
+      : activeStage === 2
+      ? 'style'
+      : activeStage === 3 || activeStage === 4
+      ? 'fit'
+      : 'signoff';
 
   const adjustEaseSlider = (
     key:
@@ -140,10 +169,10 @@ export default function ClientStudioScreen() {
 
       Alert.alert(
         `Commission Submitted • ${createdOrder.order_code}`,
-        'Your locked 3D biometric specification has been transmitted to the Savile Row Workshop for Master Tailor allocation.',
+        'Your locked 21-point 3D specification has been transmitted to the Workshop for Master Tailor allocation.',
         [
           {
-            text: 'Allocate Tailor in Admin Workshop (Stage 6)',
+            text: 'Allocate Tailor in Workshop (Stage 6)',
             onPress: () => router.push('/(admin)/workshop'),
           },
           {
@@ -159,812 +188,747 @@ export default function ClientStudioScreen() {
     }
   };
 
+  const mobileViewportHeight = is3DExpandedMobile
+    ? Math.min(430, Math.round(windowHeight * 0.54))
+    : 265;
+
+  const desktopViewportHeight = Math.max(520, Math.round(windowHeight - 145));
+
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.scrollContent}
-    >
-      {/* 5-Stage Interactive Progress Stepper */}
-      <View style={styles.stepperBar}>
-        {STUDIO_STAGES.map((item) => {
-          const isCurrent = activeStage === item.stage;
-          const isCompleted = activeStage > item.stage;
+    <View style={styles.rootContainer}>
+      {/* Compact 4-Step Progress Pill Bar (Always Pinned at Top) */}
+      <View style={styles.topStepperStrip}>
+        {COMPACT_STUDIO_STEPS.map((step, idx) => {
+          const isCurrent = normalizedStepId === step.id;
+          const currentIndex = COMPACT_STUDIO_STEPS.findIndex(
+            (s) => s.id === normalizedStepId
+          );
+          const isCompleted = idx < currentIndex;
+
           return (
             <Pressable
-              key={item.stage}
-              onPress={() => setActiveStage(item.stage)}
+              key={step.id}
+              onPress={() => setActiveStage(step.targetStage)}
               style={[
-                styles.stageStepButton,
-                isCurrent && styles.stageStepButtonActive,
-                isCompleted && styles.stageStepButtonCompleted,
+                styles.stepPill,
+                isCurrent && styles.stepPillActive,
+                isCompleted && styles.stepPillCompleted,
               ]}
             >
-              <Text
+              <View
                 style={[
-                  styles.stageStepTitle,
-                  (isCurrent || isCompleted) && styles.stageStepTitleActive,
+                  styles.stepBadgeCircle,
+                  isCurrent && styles.stepBadgeCircleActive,
+                  isCompleted && styles.stepBadgeCircleCompleted,
                 ]}
               >
-                {item.title}
-              </Text>
-              <Text numberOfLines={1} style={styles.stageStepSub}>
-                {item.subtitle}
+                <Text
+                  style={[
+                    styles.stepBadgeNum,
+                    (isCurrent || isCompleted) && { color: '#121212' },
+                  ]}
+                >
+                  {isCompleted ? '✓' : step.num}
+                </Text>
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.stepPillLabel,
+                  isCurrent && styles.stepPillLabelActive,
+                ]}
+              >
+                {step.label}
               </Text>
             </Pressable>
           );
         })}
       </View>
 
-      {/* Persistent Interactive 3D Mannequin & Garment Viewport */}
-      <Mannequin3DViewer height={450} />
-
-      {/* STAGE 1: Biometric Measurements Form */}
-      {activeStage === 1 && (
-        <MeasurementForm onContinueToNextStage={() => setActiveStage(2)} />
-      )}
-
-      {/* STAGE 2: Custom Clothing Style Upload & AI PBR Replication */}
-      {activeStage === 2 && (
-        <StyleUploader onReplicationComplete={() => setActiveStage(3)} />
-      )}
-
-      {/* STAGE 3: 3D Avatar Generation & Real-Time Parametric Wrapping */}
-      {activeStage === 3 && (
-        <View style={styles.stageCard}>
-          <Text style={styles.stageOverline}>
-            STAGE 03 • PARAMETRIC 3D AVATAR & GARMENT WRAPPING
-          </Text>
-          <Text style={styles.stageTitle}>
-            Real-Time Morph Targets & Drape Physics
-          </Text>
-          <Text style={styles.stageDescription}>
-            Your parametric 3D mannequin has been vertex-interpolated to match
-            your exact stature ({convertFromCm(measurements.height, unit)}{' '}
-            {unit}), chest ({convertFromCm(measurements.chest, unit)} {unit}),
-            and natural waist ({convertFromCm(measurements.waist, unit)} {unit}
-            ). The AI-replicated{' '}
-            <Text style={styles.goldText}>{aiStyleMetadata.garmentName}</Text>{' '}
-            mesh is wrapped with live UV weave scaling.
-          </Text>
-
-          <View style={styles.avatarTelemetryGrid}>
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>TORSO VERTEX MESH</Text>
-              <Text style={styles.telemetryValue}>1,976 Hermite Nodes</Text>
-            </View>
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>PBR WEAVE TENSOR</Text>
-              <Text style={styles.telemetryValue}>
-                {aiStyleMetadata.weavePattern.toUpperCase()} ({aiStyleMetadata.fabricWeightGsm} GSM)
-              </Text>
-            </View>
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>SHOULDER PITCH</Text>
-              <Text style={styles.telemetryValue}>
-                {convertFromCm(measurements.shoulderWidth, unit)} {unit} Acromion
-              </Text>
-            </View>
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>DRAPE STIFFNESS</Text>
-              <Text style={styles.telemetryValue}>
-                {Math.round(aiStyleMetadata.drapeStiffness * 100)}% Floating Canvas
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.stageNavRow}>
-            <Pressable
-              onPress={() => setActiveStage(2)}
-              style={styles.secondaryNavBtn}
-            >
-              <Text style={styles.secondaryNavBtnText}>← BACK TO STYLE</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setActiveStage(4)}
-              style={styles.primaryNavBtn}
-            >
-              <Text style={styles.primaryNavBtnText}>
-                FINE-TUNE MICRO-FIT & HEATMAP →
-              </Text>
-            </Pressable>
-          </View>
+      {/* Responsive Split-View Body: Row on Desktop, Pinned Top + Scroll Drawer on Mobile */}
+      <View
+        style={[
+          styles.studioWorkspace,
+          isDesktopWorkbench
+            ? styles.studioWorkspaceDesktop
+            : styles.studioWorkspaceMobile,
+        ]}
+      >
+        {/* LEFT (Desktop) / TOP PINNED (Mobile): Interactive 3D Mannequin Viewport */}
+        <View
+          style={
+            isDesktopWorkbench
+              ? styles.leftColumnDesktop
+              : styles.topPinnedViewportMobile
+          }
+        >
+          <Mannequin3DViewer
+            height={
+              isDesktopWorkbench ? desktopViewportHeight : mobileViewportHeight
+            }
+            isExpanded={is3DExpandedMobile}
+            onToggleExpand={
+              !isDesktopWorkbench
+                ? () => setIs3DExpandedMobile((prev) => !prev)
+                : undefined
+            }
+          />
         </View>
-      )}
 
-      {/* STAGE 4: Micro-Fit Adjustments, Heatmap Diagnostics & 360 Inspection */}
-      {activeStage === 4 && (
-        <View style={styles.stageCard}>
-          <Text style={styles.stageOverline}>
-            STAGE 04 • SAVILE ROW MICRO-FIT & FINITE-ELEMENT HEATMAP
-          </Text>
-          <Text style={styles.stageTitle}>
-            Garment Ease, Waist Suppression & Lapel Architecture
-          </Text>
-          <Text style={styles.stageDescription}>
-            Adjust structural garment ease in real time. Toggle the{' '}
-            <Text style={styles.goldText}>Fit Tension Heatmap</Text> or{' '}
-            <Text style={styles.goldText}>Wireframe Seam View</Text> directly
-            below the 3D viewport to inspect tight vs. relaxed drape zones.
-          </Text>
+        {/* RIGHT (Desktop) / BOTTOM SCROLLABLE DRAWER (Mobile): Active Stage Controls */}
+        <ScrollView
+          style={styles.controlsDrawerScroll}
+          contentContainerStyle={styles.controlsDrawerContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* STEP 1: 21-Point Body Sizing Drawer */}
+          {normalizedStepId === 'size' && (
+            <MeasurementForm onContinueToNextStage={() => setActiveStage(2)} />
+          )}
 
-          {/* 1. Chest Ease Control */}
-          <View style={styles.sliderCard}>
-            <View style={styles.sliderHeader}>
-              <View>
-                <Text style={styles.sliderTitle}>Chest Canvas Ease Allowance</Text>
-                <Text style={styles.sliderSub}>
-                  Extra breathing room over full pectoral circumference
-                </Text>
-              </View>
-              <Text style={styles.sliderValueBadge}>
-                {fitAdjustments.chestEase >= 0 ? '+' : ''}
-                {fitAdjustments.chestEase.toFixed(1)} cm
-              </Text>
-            </View>
-            <View style={styles.sliderButtonsRow}>
-              <Pressable
-                onPress={() => adjustEaseSlider('chestEase', -0.5, -4.0, 8.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>− 0.5 cm (Closer Cut)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => updateFitAdjustment('chestEase', 2.0)}
-                style={styles.resetPill}
-              >
-                <Text style={styles.resetPillText}>Savile Std (+2.0)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => adjustEaseSlider('chestEase', 0.5, -4.0, 8.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>+ 0.5 cm (Relaxed)</Text>
-              </Pressable>
-            </View>
-          </View>
+          {/* STEP 2: Custom Clothing Style Upload & AI PBR Replication */}
+          {normalizedStepId === 'style' && (
+            <StyleUploader onReplicationComplete={() => setActiveStage(4)} />
+          )}
 
-          {/* 2. Waist Suppression Control */}
-          <View style={styles.sliderCard}>
-            <View style={styles.sliderHeader}>
-              <View>
-                <Text style={styles.sliderTitle}>
-                  Waist Dart Suppression (Hourglass Pinch)
-                </Text>
-                <Text style={styles.sliderSub}>
-                  Negative values sculpt an athletic Savile Row waist taper
-                </Text>
-              </View>
-              <Text style={styles.sliderValueBadge}>
-                {fitAdjustments.waistSuppression >= 0 ? '+' : ''}
-                {fitAdjustments.waistSuppression.toFixed(1)} cm
-              </Text>
-            </View>
-            <View style={styles.sliderButtonsRow}>
-              <Pressable
-                onPress={() =>
-                  adjustEaseSlider('waistSuppression', -0.5, -6.0, 4.0)
-                }
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>− 0.5 cm (More Cinched)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => updateFitAdjustment('waistSuppression', -2.0)}
-                style={styles.resetPill}
-              >
-                <Text style={styles.resetPillText}>Savile Std (-2.0)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() =>
-                  adjustEaseSlider('waistSuppression', 0.5, -6.0, 4.0)
-                }
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>+ 0.5 cm (Straight Cut)</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* 2.5. Hip & Seat Ease Control */}
-          <View style={styles.sliderCard}>
-            <View style={styles.sliderHeader}>
-              <View>
-                <Text style={styles.sliderTitle}>Hip & Seat Skirt Allowance</Text>
-                <Text style={styles.sliderSub}>
-                  Controls jacket skirt flare and lower vent drape over full hips
-                </Text>
-              </View>
-              <Text style={styles.sliderValueBadge}>
-                {(fitAdjustments.hipEase ?? 1.5) >= 0 ? '+' : ''}
-                {(fitAdjustments.hipEase ?? 1.5).toFixed(1)} cm
-              </Text>
-            </View>
-            <View style={styles.sliderButtonsRow}>
-              <Pressable
-                onPress={() => adjustEaseSlider('hipEase', -0.5, -3.0, 6.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>− 0.5 cm (Closer Seat)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => updateFitAdjustment('hipEase', 1.5)}
-                style={styles.resetPill}
-              >
-                <Text style={styles.resetPillText}>Savile Std (+1.5)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => adjustEaseSlider('hipEase', 0.5, -3.0, 6.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>+ 0.5 cm (Generous)</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* 3. Sleeve Crown-to-Cuff Taper */}
-          <View style={styles.sliderCard}>
-            <View style={styles.sliderHeader}>
-              <View>
-                <Text style={styles.sliderTitle}>Sleeve Forearm & Cuff Taper</Text>
-                <Text style={styles.sliderSub}>
-                  Controls bicep-to-surgeon-cuff cylinder diameter
-                </Text>
-              </View>
-              <Text style={styles.sliderValueBadge}>
-                {fitAdjustments.sleeveTaper >= 0 ? '+' : ''}
-                {fitAdjustments.sleeveTaper.toFixed(1)} cm
-              </Text>
-            </View>
-            <View style={styles.sliderButtonsRow}>
-              <Pressable
-                onPress={() => adjustEaseSlider('sleeveTaper', -0.3, -3.0, 3.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>− 0.3 cm (Slimmer Cuff)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => updateFitAdjustment('sleeveTaper', -0.5)}
-                style={styles.resetPill}
-              >
-                <Text style={styles.resetPillText}>Reset (-0.5)</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => adjustEaseSlider('sleeveTaper', 0.3, -3.0, 3.0)}
-                style={styles.adjustBtn}
-              >
-                <Text style={styles.adjustBtnText}>+ 0.3 cm (Full Sleeve)</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* 4. Collar & Lapel Architecture Selector */}
-          <View style={styles.lapelSelectorSection}>
-            <Text style={styles.subSectionLabel}>
-              COLLAR & LAPEL ARCHITECTURE (LIVE 3D GEOMETRY)
-            </Text>
-            <View style={styles.lapelCardsGrid}>
-              {LAPEL_STYLES.map((item) => {
-                const active = fitAdjustments.collarStyle === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => updateFitAdjustment('collarStyle', item.key)}
-                    style={[
-                      styles.lapelOptionCard,
-                      active && styles.lapelOptionCardActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.lapelOptionTitle,
-                        active && styles.lapelOptionTitleActive,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                    <Text style={styles.lapelOptionDesc}>{item.desc}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Stage V: Deep Sartorial Atelier Configurator (Monogram, Bemberg Lining & Hardware) */}
-          <SartorialConfigurator />
-
-          {/* Stage IV: AR Virtual Mirror Try-On Trigger */}
-          <Pressable
-            onPress={() => setIsArMirrorVisible(true)}
-            style={{
-              backgroundColor: 'rgba(197, 160, 89, 0.16)',
-              borderWidth: 1.5,
-              borderColor: '#C5A059',
-              paddingVertical: 13,
-              borderRadius: 11,
-              alignItems: 'center',
-            }}
-          >
-            <Text
-              style={{
-                color: '#E5C98B',
-                fontSize: 11.5,
-                fontWeight: '900',
-                letterSpacing: 0.8,
-              }}
-            >
-              🪞 LAUNCH STAGE IV: AR VIRTUAL MIRROR TRY-ON & LOOKBOOK →
-            </Text>
-          </Pressable>
-
-          {/* Zonal Fit Tension Diagnostic Table */}
-          <View style={styles.tensionDiagnosticsBox}>
-            <Text style={styles.subSectionLabel}>
-              ZONAL TENSION TELEMETRY (DRIVING 3D HEATMAP SHADER)
-            </Text>
-            {tensionZones.map((zone) => (
-              <View key={zone.zone} style={styles.tensionRow}>
-                <Text style={styles.tensionZoneName}>{zone.zone}</Text>
-                <Text style={styles.tensionDeltaText}>
-                  {zone.deltaCm >= 0 ? '+' : ''}
-                  {zone.deltaCm} cm
-                </Text>
-                <View
+          {/* STEP 3: Unified Fit, Sartorial Trim & Diagnostics Drawer (Sub-Tabbed!) */}
+          {normalizedStepId === 'fit' && (
+            <View style={styles.stageCard}>
+              {/* Clean 3-Sub-Tab Switcher so Mobile isn't overloaded */}
+              <View style={styles.subTabsBar}>
+                <Pressable
+                  onPress={() => setFitSubTab('ease_cut')}
                   style={[
-                    styles.tensionBadge,
-                    zone.statusLabel === 'High Tension'
-                      ? { backgroundColor: 'rgba(248, 113, 113, 0.18)' }
-                      : zone.statusLabel === 'Relaxed Drape'
-                      ? { backgroundColor: 'rgba(96, 165, 250, 0.18)' }
-                      : { backgroundColor: 'rgba(74, 222, 128, 0.18)' },
+                    styles.subTabBtn,
+                    fitSubTab === 'ease_cut' && styles.subTabBtnActive,
                   ]}
                 >
                   <Text
                     style={[
-                      styles.tensionBadgeText,
-                      zone.statusLabel === 'High Tension'
-                        ? { color: '#F87171' }
-                        : zone.statusLabel === 'Relaxed Drape'
-                        ? { color: '#60A5FA' }
-                        : { color: '#4ADE80' },
+                      styles.subTabText,
+                      fitSubTab === 'ease_cut' && styles.subTabTextActive,
                     ]}
                   >
-                    {zone.statusLabel}
+                    1. Ease & Lapel
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setFitSubTab('sartorial_trim')}
+                  style={[
+                    styles.subTabBtn,
+                    fitSubTab === 'sartorial_trim' && styles.subTabBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.subTabText,
+                      fitSubTab === 'sartorial_trim' && styles.subTabTextActive,
+                    ]}
+                  >
+                    2. Monogram & Trim
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setFitSubTab('diagnostics_ar')}
+                  style={[
+                    styles.subTabBtn,
+                    fitSubTab === 'diagnostics_ar' && styles.subTabBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.subTabText,
+                      fitSubTab === 'diagnostics_ar' && styles.subTabTextActive,
+                    ]}
+                  >
+                    3. Tension & AR
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* SUB-TAB 1: Micro-Fit Ease Sliders & Collar Architecture */}
+              {fitSubTab === 'ease_cut' && (
+                <View style={styles.subTabBody}>
+                  {/* Compact Micro-Fit Ease Controls */}
+                  {[
+                    {
+                      key: 'chestEase' as const,
+                      title: 'Chest Canvas Ease',
+                      val: fitAdjustments.chestEase,
+                      std: 2.0,
+                      min: -4.0,
+                      max: 8.0,
+                    },
+                    {
+                      key: 'waistSuppression' as const,
+                      title: 'Waist Dart Suppression',
+                      val: fitAdjustments.waistSuppression,
+                      std: -2.0,
+                      min: -6.0,
+                      max: 4.0,
+                    },
+                    {
+                      key: 'hipEase' as const,
+                      title: 'Hip & Seat Allowance',
+                      val: fitAdjustments.hipEase ?? 1.5,
+                      std: 1.5,
+                      min: -3.0,
+                      max: 6.0,
+                    },
+                    {
+                      key: 'sleeveTaper' as const,
+                      title: 'Sleeve & Cuff Taper',
+                      val: fitAdjustments.sleeveTaper,
+                      std: -0.5,
+                      min: -3.0,
+                      max: 3.0,
+                    },
+                  ].map((item) => (
+                    <View key={item.key} style={styles.compactEaseRowCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sliderTitle}>{item.title}</Text>
+                        <Text style={styles.sliderValueInline}>
+                          {item.val >= 0 ? '+' : ''}
+                          {item.val.toFixed(1)} cm
+                        </Text>
+                      </View>
+
+                      <View style={styles.compactSteppersGroup}>
+                        <Pressable
+                          onPress={() =>
+                            adjustEaseSlider(
+                              item.key,
+                              -0.5,
+                              item.min,
+                              item.max
+                            )
+                          }
+                          style={styles.compactStepBtn}
+                        >
+                          <Text style={styles.compactStepBtnText}>− 0.5</Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() =>
+                            updateFitAdjustment(item.key, item.std)
+                          }
+                          style={styles.compactResetBtn}
+                        >
+                          <Text style={styles.compactResetText}>Std</Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() =>
+                            adjustEaseSlider(item.key, 0.5, item.min, item.max)
+                          }
+                          style={styles.compactStepBtn}
+                        >
+                          <Text style={styles.compactStepBtnText}>+ 0.5</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ))}
+
+                  {/* Collar & Lapel Selector Pills */}
+                  <View style={styles.lapelSelectorSection}>
+                    <Text style={styles.subSectionLabel}>
+                      COLLAR & LAPEL ARCHITECTURE
+                    </Text>
+                    <View style={styles.lapelPillsRow}>
+                      {LAPEL_STYLES.map((item) => {
+                        const active = fitAdjustments.collarStyle === item.key;
+                        return (
+                          <Pressable
+                            key={item.key}
+                            onPress={() =>
+                              updateFitAdjustment('collarStyle', item.key)
+                            }
+                            style={[
+                              styles.lapelPill,
+                              active && styles.lapelPillActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.lapelPillText,
+                                active && styles.lapelPillTextActive,
+                              ]}
+                            >
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              {/* SUB-TAB 2: Sartorial Monogram, Bemberg Lining & Button Hardware */}
+              {fitSubTab === 'sartorial_trim' && <SartorialConfigurator />}
+
+              {/* SUB-TAB 3: Zonal Tension Telemetry & AR Virtual Mirror */}
+              {fitSubTab === 'diagnostics_ar' && (
+                <View style={styles.subTabBody}>
+                  <Pressable
+                    onPress={() => setIsArMirrorVisible(true)}
+                    style={styles.arMirrorBtn}
+                  >
+                    <Text style={styles.arMirrorBtnText}>
+                      🪞 LAUNCH AR VIRTUAL MIRROR TRY-ON & LOOKBOOK →
+                    </Text>
+                  </Pressable>
+
+                  <View style={styles.tensionDiagnosticsBox}>
+                    <Text style={styles.subSectionLabel}>
+                      6-ZONE FINITE-ELEMENT STRAIN TELEMETRY
+                    </Text>
+                    {tensionZones.map((zone) => (
+                      <View key={zone.zone} style={styles.tensionRow}>
+                        <Text style={styles.tensionZoneName}>{zone.zone}</Text>
+                        <Text style={styles.tensionDeltaText}>
+                          {zone.deltaCm >= 0 ? '+' : ''}
+                          {zone.deltaCm} cm
+                        </Text>
+                        <View
+                          style={[
+                            styles.tensionBadge,
+                            zone.statusLabel === 'High Tension'
+                              ? { backgroundColor: 'rgba(248, 113, 113, 0.18)' }
+                              : zone.statusLabel === 'Relaxed Drape'
+                              ? { backgroundColor: 'rgba(96, 165, 250, 0.18)' }
+                              : { backgroundColor: 'rgba(74, 222, 128, 0.18)' },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tensionBadgeText,
+                              zone.statusLabel === 'High Tension'
+                                ? { color: '#F87171' }
+                                : zone.statusLabel === 'Relaxed Drape'
+                                ? { color: '#60A5FA' }
+                                : { color: '#4ADE80' },
+                            ]}
+                          >
+                            {zone.statusLabel}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              <Pressable
+                onPress={() => setActiveStage(5)}
+                style={styles.primaryNavBtn}
+              >
+                <Text style={styles.primaryNavBtnText}>
+                  REVIEW 3D DOSSIER & SIGN OFF COMMISSION →
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* STEP 4: Design Sign-Off & Bespoke Order Submission */}
+          {normalizedStepId === 'signoff' && (
+            <View style={styles.stageCard}>
+              <Text style={styles.stageOverline}>
+                FINAL STEP • LOCKED 3D SPECIFICATION & COMMISSION SIGN-OFF
+              </Text>
+
+              {/* Garment & Reference Summary */}
+              <View style={styles.dossierHeaderCard}>
+                <Image
+                  source={{ uri: referenceImageUri }}
+                  style={styles.dossierThumb}
+                />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={styles.dossierTitle}>
+                    {aiStyleMetadata.garmentName}
+                  </Text>
+                  <Text style={styles.dossierSub}>
+                    {aiStyleMetadata.fabricComposition} (
+                    {aiStyleMetadata.fabricWeightGsm} GSM)
+                  </Text>
+                  <Text style={styles.dossierSub}>
+                    Weave: {aiStyleMetadata.weavePattern.toUpperCase()} • Ease:{' '}
+                    {wearingEase.fitProfile.toUpperCase()}
+                  </Text>
+                  <Text style={styles.dossierPrice}>
+                    ${aiStyleMetadata.estimatedBasePriceUsd.toLocaleString()}{' '}
+                    USD
                   </Text>
                 </View>
               </View>
-            ))}
-          </View>
 
-          <View style={styles.stageNavRow}>
-            <Pressable
-              onPress={() => setActiveStage(3)}
-              style={styles.secondaryNavBtn}
-            >
-              <Text style={styles.secondaryNavBtnText}>← 3D AVATAR</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setActiveStage(5)}
-              style={styles.primaryNavBtn}
-            >
-              <Text style={styles.primaryNavBtnText}>
-                PROCEED TO DESIGN SIGN-OFF →
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+              {/* Compact 2-Column 21-Point Snapshot */}
+              <View style={styles.snapshotGrid}>
+                <View style={styles.snapshotCol}>
+                  <Text style={styles.subSectionLabel}>
+                    UPPER & TORSO ({unit.toUpperCase()})
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Height: {convertFromCm(measurements.totalHeight, unit)}{' '}
+                    {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Chest: {convertFromCm(measurements.chestOrBust, unit)}{' '}
+                    {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • High Chest:{' '}
+                    {convertFromCm(measurements.upperBustOrHighChest, unit)}{' '}
+                    {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Waist: {convertFromCm(measurements.naturalWaist, unit)}{' '}
+                    {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Shoulder:{' '}
+                    {convertFromCm(measurements.shoulderWidth, unit)} {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Sleeve / Bicep:{' '}
+                    {convertFromCm(measurements.sleeveLength, unit)} /{' '}
+                    {convertFromCm(measurements.bicep, unit)} {unit}
+                  </Text>
+                </View>
 
-      {/* STAGE 5: Design Sign-Off & Bespoke Order Submission */}
-      {activeStage === 5 && (
-        <View style={styles.stageCard}>
-          <Text style={styles.stageOverline}>
-            STAGE 05 • BESPOKE TECHNICAL DOSSIER & COMMISSION SIGN-OFF
-          </Text>
-          <Text style={styles.stageTitle}>
-            Locked 3D Specification & Order Dossier
-          </Text>
+                <View style={styles.snapshotCol}>
+                  <Text style={styles.subSectionLabel}>LOWER & FIT EASE</Text>
+                  <Text style={styles.snapshotLine}>
+                    • High / Full Hip:{' '}
+                    {convertFromCm(measurements.highHip, unit)} /{' '}
+                    {convertFromCm(measurements.fullHip, unit)} {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Out / Inseam:{' '}
+                    {convertFromCm(measurements.outseam, unit)} /{' '}
+                    {convertFromCm(measurements.inseam, unit)} {unit}
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Thigh / Knee: {convertFromCm(measurements.thigh, unit)} /{' '}
+                    {convertFromCm(measurements.knee, unit)} {unit}
+                  </Text>
+                  <Text style={[styles.snapshotLine, { color: '#E5C98B' }]}>
+                    • Ease: {wearingEase.fitProfile.toUpperCase()} (+
+                    {wearingEase.chestEase}cm)
+                  </Text>
+                  <Text style={styles.snapshotLine}>
+                    • Monogram: &quot;{sartorialDetails.monogramText}&quot;
+                  </Text>
+                </View>
+              </View>
 
-          {/* Garment & Reference Summary */}
-          <View style={styles.dossierHeaderCard}>
-            <Image
-              source={{ uri: referenceImageUri }}
-              style={styles.dossierThumb}
-            />
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.dossierTitle}>
-                {aiStyleMetadata.garmentName}
-              </Text>
-              <Text style={styles.dossierSub}>
-                {aiStyleMetadata.fabricComposition} •{' '}
-                {aiStyleMetadata.fabricWeightGsm} GSM
-              </Text>
-              <Text style={styles.dossierSub}>
-                Weave: {aiStyleMetadata.weavePattern.toUpperCase()} • Collar:{' '}
-                {fitAdjustments.collarStyle.replace('_', ' ').toUpperCase()}
-              </Text>
-              <Text style={styles.dossierPrice}>
-                Commission Total: $
-                {aiStyleMetadata.estimatedBasePriceUsd.toLocaleString()} USD
-              </Text>
+              {/* Automated 2D CAD Tailor Cutting Pattern Blueprint Exporter */}
+              <PatternCADExporter
+                orderCode="ATL-2026-PREVIEW"
+                clientName={currentUser.full_name}
+                measurements={measurements}
+                fit={fitAdjustments}
+                aiMeta={aiStyleMetadata}
+                sartorial={sartorialDetails}
+                posture={postureMetrics}
+              />
+
+              {/* Client Digital Sign-Off Checkbox */}
+              <Pressable
+                onPress={() => setHasApprovedSpec(!hasApprovedSpec)}
+                style={styles.signOffCheckboxRow}
+              >
+                <View
+                  style={[
+                    styles.checkboxSquare,
+                    hasApprovedSpec && styles.checkboxSquareChecked,
+                  ]}
+                >
+                  {hasApprovedSpec && <Text style={styles.checkmark}>✓</Text>}
+                </View>
+                <Text style={styles.signOffLegalText}>
+                  I approve this 21-point 3D virtual fitting model and fabric
+                  specification for bespoke pattern cutting.
+                </Text>
+              </Pressable>
+
+              {/* Submit Bespoke Order Button */}
+              <Pressable
+                onPress={handleCommissionBespokeOrder}
+                disabled={isSubmittingOrder}
+                style={styles.submitCommissionBtn}
+              >
+                {isSubmittingOrder ? (
+                  <ActivityIndicator color="#121212" />
+                ) : (
+                  <Text style={styles.submitCommissionBtnText}>
+                    LOCK 3D SPEC & SUBMIT BESPOKE ORDER →
+                  </Text>
+                )}
+              </Pressable>
             </View>
-          </View>
-
-          {/* Locked 21-Point Biometric, Wearing Ease & Micro-Fit Snapshot Table */}
-          <View style={styles.snapshotGrid}>
-            <View style={styles.snapshotCol}>
-              <Text style={styles.subSectionLabel}>
-                UPPER & VERTICAL (13 PTS • {unit.toUpperCase()})
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Stature: {convertFromCm(measurements.totalHeight, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Full Chest: {convertFromCm(measurements.chestOrBust, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • High Chest:{' '}
-                {convertFromCm(measurements.upperBustOrHighChest, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Natural Waist:{' '}
-                {convertFromCm(measurements.naturalWaist, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Shoulders: {convertFromCm(measurements.shoulderWidth, unit)}{' '}
-                {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Sleeve / Bicep:{' '}
-                {convertFromCm(measurements.sleeveLength, unit)} /{' '}
-                {convertFromCm(measurements.bicep, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Neck / Wrist: {convertFromCm(measurements.neck, unit)} /{' '}
-                {convertFromCm(measurements.wrist, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Front / Back Waist:{' '}
-                {convertFromCm(measurements.frontWaistLength, unit)} /{' '}
-                {convertFromCm(measurements.backWaistLength, unit)} {unit}
-              </Text>
-            </View>
-
-            <View style={styles.snapshotCol}>
-              <Text style={styles.subSectionLabel}>
-                LOWER & WEARING EASE (8 PTS)
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • High / Full Hip: {convertFromCm(measurements.highHip, unit)} /{' '}
-                {convertFromCm(measurements.fullHip, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Outseam / Inseam:{' '}
-                {convertFromCm(measurements.outseam, unit)} /{' '}
-                {convertFromCm(measurements.inseam, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Thigh / Knee: {convertFromCm(measurements.thigh, unit)} /{' '}
-                {convertFromCm(measurements.knee, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Calf / Ankle: {convertFromCm(measurements.calf, unit)} /{' '}
-                {convertFromCm(measurements.ankle, unit)} {unit}
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Crotch Rise: {convertFromCm(measurements.crotchDepth, unit)}{' '}
-                {unit}
-              </Text>
-              <Text style={[styles.snapshotLine, { color: '#E5C98B' }]}>
-                • Wearing Ease: {wearingEase.fitProfile.toUpperCase()} (+
-                {wearingEase.chestEase}cm)
-              </Text>
-              <Text style={styles.snapshotLine}>
-                • Micro Ease: Chest {fitAdjustments.chestEase >= 0 ? '+' : ''}
-                {fitAdjustments.chestEase}cm / Waist{' '}
-                {fitAdjustments.waistSuppression}cm / Hip +
-                {fitAdjustments.hipEase ?? 1.5}cm
-              </Text>
-            </View>
-          </View>
-
-          {/* Stage III: Automated 2D CAD Tailor Cutting Pattern Blueprint Exporter */}
-          <PatternCADExporter
-            orderCode="ATL-2026-PREVIEW"
-            clientName={currentUser.full_name}
-            measurements={measurements}
-            fit={fitAdjustments}
-            aiMeta={aiStyleMetadata}
-            sartorial={sartorialDetails}
-            posture={postureMetrics}
-          />
-
-          {/* Client Digital Sign-Off Checkbox */}
-          <Pressable
-            onPress={() => setHasApprovedSpec(!hasApprovedSpec)}
-            style={styles.signOffCheckboxRow}
-          >
-            <View
-              style={[
-                styles.checkboxSquare,
-                hasApprovedSpec && styles.checkboxSquareChecked,
-              ]}
-            >
-              {hasApprovedSpec && <Text style={styles.checkmark}>✓</Text>}
-            </View>
-            <Text style={styles.signOffLegalText}>
-              I approve this 3D virtual fitting model, biometric snapshot, and
-              PBR fabric specification for bespoke pattern cutting (status:{' '}
-              <Text style={styles.goldText}>pending_allocation</Text>).
-            </Text>
-          </Pressable>
-
-          {/* Submit Bespoke Order Button */}
-          <Pressable
-            onPress={handleCommissionBespokeOrder}
-            disabled={isSubmittingOrder}
-            style={styles.submitCommissionBtn}
-          >
-            {isSubmittingOrder ? (
-              <ActivityIndicator color="#121212" />
-            ) : (
-              <Text style={styles.submitCommissionBtnText}>
-                LOCK 3D SPEC & SUBMIT BESPOKE ORDER TO WORKSHOP →
-              </Text>
-            )}
-          </Pressable>
-        </View>
-      )}
+          )}
+        </ScrollView>
+      </View>
 
       <ARVirtualMirrorModal
         visible={isArMirrorVisible}
         onClose={() => setIsArMirrorVisible(false)}
       />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
+  rootContainer: {
     flex: 1,
-    backgroundColor: '#121212',
+    backgroundColor: '#101115',
   },
-  scrollContent: {
-    padding: 14,
-    gap: 14,
-    paddingBottom: 48,
-  },
-  stepperBar: {
+  topStepperStrip: {
     flexDirection: 'row',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     gap: 6,
+    backgroundColor: '#131419',
+    borderBottomWidth: 1,
+    borderBottomColor: '#23242D',
   },
-  stageStepButton: {
+  stepPill: {
     flex: 1,
-    backgroundColor: '#18181C',
-    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 7,
     paddingHorizontal: 6,
     borderRadius: 10,
+    backgroundColor: '#1A1B22',
     borderWidth: 1,
-    borderColor: '#27272E',
+    borderColor: '#282A34',
   },
-  stageStepButtonActive: {
+  stepPillActive: {
     backgroundColor: 'rgba(197, 160, 89, 0.22)',
     borderColor: '#C5A059',
   },
-  stageStepButtonCompleted: {
+  stepPillCompleted: {
     borderColor: 'rgba(74, 222, 128, 0.45)',
   },
-  stageStepTitle: {
+  stepBadgeCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#282A34',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeCircleActive: {
+    backgroundColor: '#C5A059',
+  },
+  stepBadgeCircleCompleted: {
+    backgroundColor: '#4ADE80',
+  },
+  stepBadgeNum: {
     color: '#A09C94',
-    fontSize: 10,
+    fontSize: 9.5,
+    fontWeight: '900',
+  },
+  stepPillLabel: {
+    color: '#A09C94',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  stepPillLabelActive: {
+    color: '#E5C98B',
     fontWeight: '800',
   },
-  stageStepTitleActive: {
-    color: '#E5C98B',
+  studioWorkspace: {
+    flex: 1,
   },
-  stageStepSub: {
-    color: '#6E6A63',
-    fontSize: 8.5,
-    marginTop: 2,
+  studioWorkspaceMobile: {
+    flexDirection: 'column',
+  },
+  studioWorkspaceDesktop: {
+    flexDirection: 'row',
+    padding: 14,
+    gap: 16,
+  },
+  topPinnedViewportMobile: {
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  leftColumnDesktop: {
+    flex: 1.08,
+  },
+  controlsDrawerScroll: {
+    flex: 1,
+  },
+  controlsDrawerContent: {
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 38,
+    gap: 12,
   },
   stageCard: {
-    backgroundColor: '#17171A',
+    backgroundColor: '#16161B',
     borderRadius: 18,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.28)',
-    gap: 14,
+    gap: 12,
   },
   stageOverline: {
     color: '#C5A059',
     fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.3,
-  },
-  stageTitle: {
-    color: '#FAF9F6',
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  stageDescription: {
-    color: '#A8A39A',
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  goldText: {
-    color: '#E5C98B',
-    fontWeight: '700',
-  },
-  avatarTelemetryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  telemetryCell: {
-    width: '48%',
-    backgroundColor: '#121215',
-    padding: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#25252C',
-    gap: 4,
-  },
-  telemetryLabel: {
-    color: '#8E8A83',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-  },
-  telemetryValue: {
-    color: '#FAF9F6',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  stageNavRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  secondaryNavBtn: {
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#222228',
-    borderWidth: 1,
-    borderColor: '#34343D',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryNavBtnText: {
-    color: '#D6D3CD',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  primaryNavBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#C5A059',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryNavBtnText: {
-    color: '#121212',
-    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 1.2,
   },
-  sliderCard: {
-    backgroundColor: '#121215',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#25252C',
-    gap: 10,
-  },
-  sliderHeader: {
+  subTabsBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    backgroundColor: '#101014',
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#24242D',
+  },
+  subTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
     alignItems: 'center',
+  },
+  subTabBtnActive: {
+    backgroundColor: '#C5A059',
+  },
+  subTabText: {
+    color: '#9E9A91',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  subTabTextActive: {
+    color: '#121212',
+    fontWeight: '900',
+  },
+  subTabBody: {
+    gap: 9,
+  },
+  compactEaseRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#101014',
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: '#24242D',
+    gap: 8,
   },
   sliderTitle: {
     color: '#FAF9F6',
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
-  sliderSub: {
-    color: '#8E8A83',
-    fontSize: 10.5,
+  sliderValueInline: {
+    color: '#E5C98B',
+    fontSize: 11.5,
+    fontWeight: '800',
     marginTop: 2,
   },
-  sliderValueBadge: {
-    color: '#E5C98B',
-    fontSize: 14,
-    fontWeight: '800',
-    backgroundColor: 'rgba(197, 160, 89, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  sliderButtonsRow: {
+  compactSteppersGroup: {
     flexDirection: 'row',
-    gap: 6,
-  },
-  adjustBtn: {
-    flex: 1,
-    backgroundColor: '#1E1E24',
-    paddingVertical: 9,
-    borderRadius: 8,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#30303A',
+    gap: 5,
   },
-  adjustBtnText: {
+  compactStepBtn: {
+    backgroundColor: '#1D1D25',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#323240',
+  },
+  compactStepBtnText: {
     color: '#FAF9F6',
     fontSize: 10.5,
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  resetPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+  compactResetBtn: {
+    backgroundColor: 'rgba(197, 160, 89, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: 'rgba(197, 160, 89, 0.14)',
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  resetPillText: {
+  compactResetText: {
     color: '#E5C98B',
     fontSize: 10,
     fontWeight: '700',
   },
   lapelSelectorSection: {
-    gap: 8,
+    gap: 6,
+    marginTop: 2,
   },
   subSectionLabel: {
     color: '#C5A059',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.1,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 1.0,
   },
-  lapelCardsGrid: {
+  lapelPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
-  lapelOptionCard: {
+  lapelPill: {
     width: '48%',
-    backgroundColor: '#121215',
-    padding: 11,
-    borderRadius: 10,
+    backgroundColor: '#101014',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#26262E',
-    gap: 3,
+    borderColor: '#262630',
+    alignItems: 'center',
   },
-  lapelOptionCardActive: {
-    backgroundColor: 'rgba(197, 160, 89, 0.18)',
+  lapelPillActive: {
+    backgroundColor: 'rgba(197, 160, 89, 0.2)',
     borderColor: '#C5A059',
   },
-  lapelOptionTitle: {
-    color: '#FAF9F6',
-    fontSize: 12,
+  lapelPillText: {
+    color: '#C7C3BC',
+    fontSize: 11,
     fontWeight: '700',
   },
-  lapelOptionTitleActive: {
+  lapelPillTextActive: {
     color: '#E5C98B',
+    fontWeight: '800',
   },
-  lapelOptionDesc: {
-    color: '#8E8A83',
-    fontSize: 10,
+  arMirrorBtn: {
+    backgroundColor: 'rgba(197, 160, 89, 0.16)',
+    borderWidth: 1.5,
+    borderColor: '#C5A059',
+    paddingVertical: 12,
+    borderRadius: 11,
+    alignItems: 'center',
+  },
+  arMirrorBtnText: {
+    color: '#E5C98B',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.7,
   },
   tensionDiagnosticsBox: {
-    backgroundColor: '#121215',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: '#101014',
+    borderRadius: 11,
+    padding: 11,
     borderWidth: 1,
-    borderColor: '#25252C',
-    gap: 8,
+    borderColor: '#24242D',
+    gap: 6,
   },
   tensionRow: {
     flexDirection: 'row',
@@ -972,18 +936,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 4,
     borderBottomWidth: 1,
-    borderBottomColor: '#1D1D22',
+    borderBottomColor: '#1B1B22',
   },
   tensionZoneName: {
     color: '#D6D3CD',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
     flex: 1,
   },
   tensionDeltaText: {
     color: '#A09C94',
-    fontSize: 11,
-    marginRight: 10,
+    fontSize: 10.5,
+    marginRight: 8,
   },
   tensionBadge: {
     paddingHorizontal: 8,
@@ -991,72 +955,87 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tensionBadgeText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
+  },
+  primaryNavBtn: {
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    backgroundColor: '#C5A059',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  primaryNavBtnText: {
+    color: '#121212',
+    fontSize: 11.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
   },
   dossierHeaderCard: {
     flexDirection: 'row',
     gap: 12,
-    backgroundColor: '#121215',
-    padding: 12,
+    backgroundColor: '#101014',
+    padding: 11,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.35)',
     alignItems: 'center',
   },
   dossierThumb: {
-    width: 72,
-    height: 88,
+    width: 64,
+    height: 78,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#C5A059',
   },
   dossierTitle: {
     color: '#FAF9F6',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   dossierSub: {
     color: '#A09C94',
-    fontSize: 11,
+    fontSize: 10.5,
   },
   dossierPrice: {
     color: '#E5C98B',
     fontSize: 13,
-    fontWeight: '800',
-    marginTop: 4,
+    fontWeight: '900',
+    marginTop: 2,
   },
   snapshotGrid: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   snapshotCol: {
     flex: 1,
-    backgroundColor: '#121215',
-    padding: 12,
-    borderRadius: 12,
+    backgroundColor: '#101014',
+    padding: 10,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#25252C',
-    gap: 5,
+    borderColor: '#24242D',
+    gap: 4,
   },
   snapshotLine: {
     color: '#D6D3CD',
-    fontSize: 11,
+    fontSize: 10.5,
   },
   signOffCheckboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: 'rgba(197, 160, 89, 0.1)',
-    padding: 12,
-    borderRadius: 12,
+    padding: 11,
+    borderRadius: 11,
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.35)',
   },
   checkboxSquare: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     borderWidth: 1.5,
     borderColor: '#C5A059',
     alignItems: 'center',
@@ -1067,25 +1046,25 @@ const styles = StyleSheet.create({
   },
   checkmark: {
     color: '#121212',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '900',
   },
   signOffLegalText: {
     color: '#FAF9F6',
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 15.5,
     flex: 1,
   },
   submitCommissionBtn: {
     backgroundColor: '#C5A059',
-    paddingVertical: 15,
-    borderRadius: 12,
+    paddingVertical: 14,
+    borderRadius: 11,
     alignItems: 'center',
   },
   submitCommissionBtnText: {
     color: '#121212',
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 1.0,
+    letterSpacing: 0.9,
   },
 });
