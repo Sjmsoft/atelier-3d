@@ -226,15 +226,15 @@ export type Database = {
 };
 
 const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://atelier3d-bespoke.supabase.co';
+  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://mmwqadyqlftwdmfdxwex.supabase.co';
 const SUPABASE_ANON_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0ZWxpZXIzZC1iZXNwb2tlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzA0MTkyMDAsImV4cCI6MjA0NTk5NTIwMH0.atelier3d_public_anon_signature';
+  'sb_publishable_rOtKQ19t8O_b61nLBq_gFg_wNOmEOKC';
 
 export const isSupabaseConfigured = Boolean(
-  process.env.EXPO_PUBLIC_SUPABASE_URL &&
-    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY &&
-    !process.env.EXPO_PUBLIC_SUPABASE_URL.includes('atelier3d-bespoke.supabase.co')
+  SUPABASE_URL &&
+    SUPABASE_ANON_KEY &&
+    !SUPABASE_URL.includes('atelier3d-bespoke.supabase.co')
 );
 
 const safeAuthStorage = {
