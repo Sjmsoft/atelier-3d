@@ -54,6 +54,11 @@ function AtelierGlobalShell({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     {
+      label: 'WELCOME',
+      route: '/' as const,
+      match: 'index',
+    },
+    {
       label: '3D STUDIO',
       route: '/(client)/studio' as const,
       match: '/studio',
@@ -66,8 +71,8 @@ function AtelierGlobalShell({ children }: { children: React.ReactNode }) {
     {
       label:
         pendingAllocationCount > 0
-          ? `WORKSHOP (${pendingAllocationCount} NEW)`
-          : 'WORKSHOP ADMIN',
+          ? `WORKSHOP (${pendingAllocationCount})`
+          : 'WORKSHOP',
       route: '/(admin)/workshop' as const,
       match: '/workshop',
     },
@@ -124,7 +129,10 @@ function AtelierGlobalShell({ children }: { children: React.ReactNode }) {
       {/* Persistent Cross-Stage Navigation Bar */}
       <View style={styles.navTabsRow}>
         {navItems.map((item) => {
-          const isActive = pathname.includes(item.match);
+          const isActive =
+            item.route === '/'
+              ? pathname === '/' || pathname === '/index'
+              : pathname.includes(item.match);
           return (
             <Pressable
               key={item.match}
