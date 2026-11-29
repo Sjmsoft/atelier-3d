@@ -288,7 +288,7 @@ CREATE POLICY "Authenticated users can update own storage objects"
     USING (bucket_id IN ('reference_photos', 'generated_textures', 'garment_models'));
 
 -- ============================================================================
--- 7. SUPABASE REALTIME PUBLICATION
+-- 7. SUPABASE REALTIME PUBLICATION & API ROLE GRANTS
 -- ============================================================================
 DO $$
 BEGIN
@@ -302,3 +302,10 @@ BEGIN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
     END IF;
 END $$;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
+
+
