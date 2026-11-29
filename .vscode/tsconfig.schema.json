@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JSON schema for the TypeScript compiler's configuration file",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "extends": { "type": ["string", "array"] },
+    "compilerOptions": { "type": "object" },
+    "include": { "type": "array", "items": { "type": "string" } },
+    "exclude": { "type": "array", "items": { "type": "string" } },
+    "files": { "type": "array", "items": { "type": "string" } }
+  }
+}
