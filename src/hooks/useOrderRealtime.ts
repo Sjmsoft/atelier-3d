@@ -1,30 +1,20 @@
 // ============================================================================
-// ATELIER 3D — SUPABASE REALTIME & EXPO PUSH NOTIFICATION ENGINE
+// ATELIER 3D — SUPABASE REALTIME & EXPO NOTIFICATION ENGINE (EXPO GO SAFE)
 // File: src/hooks/useOrderRealtime.ts
 // Purpose:  Subscribes to `public.orders` changes via Supabase Realtime,
 //           synchronizes state with Zustand (`useAtelierStore`), and triggers
-//           instant local/remote Expo Push Notifications when a Master Tailor
-//           is allocated or production stage advances.
+//           in-app dispatch banners + notifications without triggering the
+//           SDK 53+ Expo Go Android remote-push console.error crash.
 // ============================================================================
 
 import { useEffect, useCallback } from 'react';
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { isSupabaseConfigured, OrderRow, OrderStatus, supabase } from '@/lib/supabase';
 import { MASTER_TAILORS_ROSTER, useAtelierStore } from '@/store/useAtelierStore';
 
-// Configure foreground notification display behavior on native iOS/Android
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
-}
+const isExpoGoOnAndroid =
+  Platform.OS === 'android' && Constants.appOwnership === 'expo';
 
 const STATUS_DISPLAY_LABELS: Record<OrderStatus, string> = {
   pending_allocation: 'Awaiting Master Tailor Allocation',
@@ -48,7 +38,14 @@ export async function triggerAtelierPushNotification(params: {
     return;
   }
 
+  // Avoid importing expo-notifications inside Expo Go on Android (removed in SDK 53+)
+  // The app's top Realtime Dispatch Banner handles instant visual notifications in Expo Go.
+  if (isExpoGoOnAndroid) {
+    return;
+  }
+
   try {
+    const Notifications = await import('expo-notifications');
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {
@@ -64,11 +61,11 @@ export async function triggerAtelierPushNotification(params: {
           data: params.data ?? {},
           sound: true,
         },
-        trigger: null, // Immediate dispatch
+        trigger: null,
       });
     }
   } catch (_err) {
-    // Graceful fallback in simulator or restricted permission environments
+    // Graceful fallback in Expo Go or restricted environments
   }
 }
 
@@ -121,7 +118,6 @@ export function useOrderRealtime() {
           const updated = payload.new as OrderRow | undefined;
           if (!updated || !updated.id) return;
 
-          // Filter relevance for client role
           if (
             currentUser.role === 'client' &&
             updated.client_id &&
@@ -130,7 +126,6 @@ export function useOrderRealtime() {
             return;
           }
 
-          // Hydrate assigned tailor details
           let assignedTailor = MASTER_TAILORS_ROSTER.find(
             (t) => t.id === updated.assigned_tailor_id
           );
